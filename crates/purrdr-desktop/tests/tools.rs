@@ -10,6 +10,13 @@ use support::{Notices, Screen, add_host, open_host_page, strike};
 
 const TOOLS: [(&str, &str); 2] = [("nestor", "Nestor"), ("quill", "Quill")];
 
+const LINK: &str = "/opt/nestor/bin/nestor-next link --name \"this host\"";
+const HAND_OVER: &str = "purrdr ade pair nestor --stdin";
+
+fn nestor() -> FakeTool {
+    FakeTool::new("nestor", "Nestor").pairs_with(LINK, HAND_OVER)
+}
+
 fn row(place: usize) -> ElementId {
     ("open-tool", place).into()
 }
@@ -209,26 +216,19 @@ fn is_paired_by_following_the_steps(
     (id, name): (&'static str, &'static str),
     cx: &mut TestAppContext,
 ) {
-    let tool = FakeTool::new(id, name);
+    let tool = FakeTool::new(id, name).pairs_with(LINK, HAND_OVER);
     let (mut screen, settings) = with_tools([tool.state("not_paired")], System::CURRENT, cx);
     screen.click(settings, row(0));
     assert!(screen.shows(settings, &format!("Pair {name}")));
     assert!(screen.shows(settings, "This link works like a password, so don’t share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link."));
     for (button, command) in [
-        (
-            "make-link-command",
-            format!("{id} pair --mobile --address 127.0.0.1"),
-        ),
-        (
-            "make-link-on-linux-command",
-            format!("{id}-ide pair --mobile --address 127.0.0.1"),
-        ),
-        ("hand-over-link-command", format!("purrdr {id} connect")),
+        ("make-link-command", LINK),
+        ("hand-over-link-command", HAND_OVER),
     ] {
         tab_to(&mut screen, settings, button.into());
         strike(&mut screen, "enter");
         let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
-        assert_eq!(copied, Some(command));
+        assert_eq!(copied.as_deref(), Some(command));
     }
     screen.computer.host.upkeep().has_tools([tool]);
     wait(&mut screen, 5);
@@ -248,7 +248,7 @@ fn another_tool_is_paired_the_same_way(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_pairing_that_stopped_working_is_made_again(cx: &mut TestAppContext) {
-    let nestor = FakeTool::new("nestor", "Nestor");
+    let nestor = nestor();
     let broken = nestor.state("reconnect_required");
     let (mut screen, settings) = with_tools([broken], System::CURRENT, cx);
     screen.click(settings, row(0));
@@ -268,17 +268,36 @@ fn a_pairing_that_stopped_working_is_made_again(cx: &mut TestAppContext) {
     wait(&mut screen, 5);
     assert!(screen.shows(settings, "Status, Paired"));
     assert!(!screen.has(settings, "make-link-command"));
+    assert!(!screen.has(settings, "pair-again"));
+}
 
-    tab_to(&mut screen, settings, "pair-again".into());
-    strike(&mut screen, "enter");
-    assert!(screen.has(settings, "make-link-command"));
-    strike(&mut screen, "enter");
+fn says_it_does_not_know(state: &'static str, cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor").state(state);
+    let (mut screen, settings) = with_tools([nestor], System::CURRENT, cx);
+    screen.click(settings, row(0));
+    if screen.has(settings, "pair-again") {
+        screen.click(settings, "pair-again");
+    }
+    let told = "This host didn’t provide the commands for pairing Nestor, so Purrdr doesn’t know them. Update the host service, then check again.";
+    assert!(screen.shows(settings, told));
     assert!(!screen.has(settings, "make-link-command"));
+    assert!(!screen.has(settings, "hand-over-link-command"));
+    assert!(screen.has(settings, "check-host-again"));
+}
+
+#[gpui_kit::test]
+fn a_host_that_gives_no_commands_says_they_are_not_known(cx: &mut TestAppContext) {
+    says_it_does_not_know("not_paired", cx);
+}
+
+#[gpui_kit::test]
+fn a_host_that_gives_no_commands_to_pair_again_says_so_too(cx: &mut TestAppContext) {
+    says_it_does_not_know("reconnect_required", cx);
 }
 
 #[gpui_kit::test]
 fn the_steps_name_the_keys_of_a_mac(cx: &mut TestAppContext) {
-    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let nestor = nestor().state("not_paired");
     let (mut screen, settings) = in_chinese([nestor], System::Mac, cx);
     screen.click(settings, row(0));
     for told in [
@@ -292,7 +311,7 @@ fn the_steps_name_the_keys_of_a_mac(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_steps_name_the_keys_of_windows(cx: &mut TestAppContext) {
-    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let nestor = nestor().state("not_paired");
     let (mut screen, settings) = in_chinese([nestor], System::Windows, cx);
     screen.click(settings, row(0));
     for told in [
@@ -312,12 +331,11 @@ fn copies(screen: &mut Screen, window: AnyWindowHandle, named: &[(&'static str, 
 
 #[gpui_kit::test]
 fn each_copy_button_says_what_it_copies(cx: &mut TestAppContext) {
-    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let nestor = nestor().state("not_paired");
     let (mut screen, settings) = with_tools([nestor], System::CURRENT, cx);
     screen.click(settings, row(0));
     let named = [
-        ("make-link-command", "Copy the command for macOS or Windows"),
-        ("make-link-on-linux-command", "Copy the command for Linux"),
+        ("make-link-command", "Copy the command in step 1"),
         ("hand-over-link-command", "Copy the command in step 3"),
     ];
     copies(&mut screen, settings, &named);
@@ -328,12 +346,11 @@ fn each_copy_button_says_what_it_copies(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn copy_buttons_are_told_apart_in_chinese_on_a_mac(cx: &mut TestAppContext) {
-    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let nestor = nestor().state("not_paired");
     let (mut screen, settings) = in_chinese([nestor], System::Mac, cx);
     screen.click(settings, row(0));
     let named = [
-        ("make-link-command", "拷貝 macOS 或 Windows 主機的指令"),
-        ("make-link-on-linux-command", "拷貝 Linux 主機的指令"),
+        ("make-link-command", "拷貝第 1 步的指令"),
         ("hand-over-link-command", "拷貝第 3 步的指令"),
     ];
     copies(&mut screen, settings, &named);
@@ -341,36 +358,12 @@ fn copy_buttons_are_told_apart_in_chinese_on_a_mac(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn copy_buttons_are_told_apart_in_chinese_on_windows(cx: &mut TestAppContext) {
-    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let nestor = nestor().state("not_paired");
     let (mut screen, settings) = in_chinese([nestor], System::Windows, cx);
     screen.click(settings, row(0));
     let named = [
-        ("make-link-command", "複製 macOS 或 Windows 主機的指令"),
-        ("make-link-on-linux-command", "複製 Linux 主機的指令"),
+        ("make-link-command", "複製第 1 步的指令"),
         ("hand-over-link-command", "複製第 3 步的指令"),
     ];
     copies(&mut screen, settings, &named);
-}
-
-#[gpui_kit::test]
-fn a_host_that_tells_its_system_gets_one_command(cx: &mut TestAppContext) {
-    let computer = Computer::new();
-    computer.host.runs("linux");
-    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
-    computer.host.upkeep().has_tools([nestor]);
-    let mut screen = Screen::open_on(computer, cx);
-    add_host(&mut screen, "Studio Mac");
-    let settings = open_host_page(&mut screen);
-    screen.click(settings, row(0));
-    assert!(!screen.has(settings, "make-link-on-linux-command"));
-    let named = [
-        ("make-link-command", "Copy the command in step 1"),
-        ("hand-over-link-command", "Copy the command in step 3"),
-    ];
-    copies(&mut screen, settings, &named);
-    tab_to(&mut screen, settings, "make-link-command".into());
-    strike(&mut screen, "enter");
-    let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
-    let command = "nestor-ide pair --mobile --address 127.0.0.1";
-    assert_eq!(copied.as_deref(), Some(command));
 }

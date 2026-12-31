@@ -211,6 +211,7 @@ fn not_created(trouble: &WorktreeTrouble, shown: &NewWorktree, words: &Words, cx
         WorktreeTrouble::HostTooOld => Text::TabHostTooOld,
         WorktreeTrouble::HostBusy => Text::HostBusyHelp,
         WorktreeTrouble::Herdr => Text::TabHerdr,
+        WorktreeTrouble::GitNotInstalled => Text::GitNotOnHost,
         WorktreeTrouble::Unknown => Text::TabUnknown,
     };
     let danger = cx.theme().danger;

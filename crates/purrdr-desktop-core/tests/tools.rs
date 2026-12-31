@@ -1,8 +1,7 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, HerdrStanding, HostPart, LinkCommand, SourceId, ToolStanding, ToolsUpkeep, UpkeepAct,
-    UpkeepTrouble,
+    Action, HerdrStanding, HostPart, SourceId, ToolStanding, ToolsUpkeep, UpkeepAct, UpkeepTrouble,
 };
 use purrdr_desktop_testing::{Computer, FakeTool, Herdr};
 use support::Running;
@@ -220,7 +219,8 @@ fn the_steps_to_pair_again_go_away_once_it_is_paired() {
 
 #[test]
 fn leaving_the_page_puts_the_steps_away() {
-    let mut running = on_its_page(&[FakeTool::new("nestor", "Nestor")]);
+    let tool = FakeTool::new("nestor", "Nestor").state("reconnect_required");
+    let mut running = on_its_page(&[tool]);
     let nestor = SourceId::from("nestor".to_owned());
     act(
         &mut running,
@@ -233,36 +233,36 @@ fn leaving_the_page_puts_the_steps_away() {
     assert!(!shows_pairing(&running, "nestor"));
 }
 
-fn link_command((id, name): (&'static str, &'static str), os: Option<&'static str>) -> LinkCommand {
-    let computer = Computer::new();
-    if let Some(os) = os {
-        computer.host.runs(os);
-    }
-    let tool = FakeTool::new(id, name).state("not_paired");
-    computer.host.upkeep().has_tools([tool]);
-    let mut running = Running::with_the_host_of(computer);
-    let host = running.state().hosts[0].id.clone();
-    running.apply(Action::ShowHostPage(host));
-    let shown = tools(&running).tool(&SourceId::from(id.to_owned()));
-    shown.expect("主機列出它").pairing_commands().make_a_link
+fn commands(running: &Running, id: &str) -> Option<(String, String)> {
+    let tool = tools(running).tool(&SourceId::from(id.to_owned()));
+    let commands = tool.expect("主機列出它").pairing_commands.clone()?;
+    Some((commands.make_a_link, commands.hand_over))
 }
 
 #[test]
-fn only_the_command_for_the_system_of_the_host_is_given_when_it_is_known() {
-    let plain = "nestor pair --mobile --address 127.0.0.1";
-    let on_linux = "nestor-ide pair --mobile --address 127.0.0.1";
-    for (os, command) in [("macos", plain), ("windows", plain), ("linux", on_linux)] {
-        let expected = LinkCommand::ForThisHost(command.into());
-        assert_eq!(link_command(TOOLS[0], Some(os)), expected, "{os}");
+fn the_commands_to_pair_are_the_ones_the_host_gave() {
+    let make_a_link = "/opt/tools/nestor-next link --for \"this host\"";
+    let hand_over = "purrdr ade pair nestor --stdin";
+    for state in ["not_paired", "reconnect_required"] {
+        let nestor = FakeTool::new("nestor", "Nestor").state(state);
+        let running = on_its_page(&[nestor.pairs_with(make_a_link, hand_over)]);
+        let given = Some((make_a_link.into(), hand_over.into()));
+        assert_eq!(commands(&running, "nestor"), given, "{state}");
     }
-    for os in [None, Some("plan9")] {
-        let expected = LinkCommand::BySystem {
-            on_mac_and_windows: plain.into(),
-            on_linux: on_linux.into(),
-        };
-        assert_eq!(link_command(TOOLS[0], os), expected, "{os:?}");
+}
+
+#[test]
+fn commands_the_host_did_not_give_are_not_made_up() {
+    for (id, name) in TOOLS {
+        for os in ["macos", "windows", "linux"] {
+            let computer = Computer::new();
+            computer.host.runs(os);
+            let tool = FakeTool::new(id, name).state("not_paired");
+            computer.host.upkeep().has_tools([tool]);
+            let mut running = Running::with_the_host_of(computer);
+            let host = running.state().hosts[0].id.clone();
+            running.apply(Action::ShowHostPage(host));
+            assert_eq!(commands(&running, id), None, "{os}");
+        }
     }
-    let quill = "quill-ide pair --mobile --address 127.0.0.1";
-    let expected = LinkCommand::ForThisHost(quill.into());
-    assert_eq!(link_command(TOOLS[1], Some("linux")), expected);
 }

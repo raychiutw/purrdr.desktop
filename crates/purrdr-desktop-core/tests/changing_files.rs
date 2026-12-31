@@ -295,6 +295,18 @@ fn partial_trouble_names_each_one_and_why() {
 }
 
 #[test]
+fn a_name_the_host_does_not_allow_is_told_where_it_is_typed() {
+    let mut running = Running::with_files(&["a.txt"]);
+    running
+        .managed_files()
+        .does_not_allow_the_name(&there("a.txt"));
+    running.on_files(FilesAct::Rename(there("a.txt")));
+    running.name_it("CON");
+    let naming = running.window().naming.clone().expect("命名");
+    assert_eq!(naming.trouble, Some(FilesTrouble::InvalidName));
+}
+
+#[test]
 fn an_older_host_tells_that_the_name_is_taken() {
     let running = Running::with_files(&["a.txt", "b.txt", "to/a.txt"]);
     running.managed_files().cannot_choose_same_names();

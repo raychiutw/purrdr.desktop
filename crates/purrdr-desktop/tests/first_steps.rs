@@ -100,7 +100,8 @@ fn a_host_without_a_tool_asks_the_same_for_another(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn pairing_the_only_tool_opens_the_chats_by_itself(cx: &mut TestAppContext) {
-    let nestor = FakeTool::new("nestor", "Nestor");
+    let nestor =
+        FakeTool::new("nestor", "Nestor").pairs_with("nestor link", "purrdr ade pair nestor");
     let computer = with(Herdr::NotInstalled, nestor.state("not_paired"));
     let mut screen = just_added(computer, cx);
     let main = screen.main;
@@ -238,7 +239,8 @@ fn a_tool_that_worked_from_the_start_waits_for_me(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_lost_line_is_not_a_missing_tool_and_goes_on_afterwards(cx: &mut TestAppContext) {
-    let nestor = FakeTool::new("nestor", "Nestor");
+    let nestor =
+        FakeTool::new("nestor", "Nestor").pairs_with("nestor link", "purrdr ade pair nestor");
     let computer = with(Herdr::NotInstalled, nestor.state("not_paired"));
     let mut screen = just_added(computer, cx);
     let main = screen.main;

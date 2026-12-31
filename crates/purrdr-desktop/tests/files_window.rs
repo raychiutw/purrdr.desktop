@@ -11,7 +11,8 @@ use gpui_kit::{
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_testing::Computer;
 use support::{
-    LEDGER, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, there, with_files,
+    LEDGER, Notices, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, there,
+    with_files,
 };
 
 const MIB: u64 = 1024 * 1024;
@@ -913,6 +914,82 @@ fn a_cancelled_folder_says_a_part_may_be_left(cx: &mut TestAppContext) {
         files,
         "The upload was interrupted. No files were left on the host."
     ));
+}
+
+fn a_whole_folder_goes_up(cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
+    let computer = Computer::new();
+    let host = computer.host.clone();
+    host.managed_files().takes_whole_folders();
+    host.managed_files().has_file(&there("a.txt"), "a");
+    let mut screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    screen.double_click(files, LEDGER.to_owned());
+    screen.computer.host.holds("folder.upload.start");
+    let photos = a_folder(&screen, "Photos");
+    drop_on(&mut screen, files, "files".into(), vec![photos]);
+    (screen, files)
+}
+
+#[gpui_kit::test]
+fn a_whole_folder_that_was_cut_off_says_nothing_was_left(cx: &mut TestAppContext) {
+    let (mut screen, files) = a_whole_folder_goes_up(cx);
+    let host = screen.computer.host.clone();
+    host.goes_offline();
+    screen.computer.wait(Duration::from_secs(200));
+    screen.settle();
+    host.answers_again("folder.upload.start");
+    host.comes_back();
+    screen.computer.finish_retries();
+    screen.settle();
+    screen.computer.wait(Duration::from_secs(30));
+    screen.settle();
+    if !screen.has(files, "clear-failed-transfers") {
+        screen.click(files, "transfers");
+    }
+    let nothing = "The upload was interrupted. No files were left on the host.";
+    let part = "The upload was interrupted. Part of the folder may be left on the host.";
+    assert!(screen.shows(files, nothing));
+    assert!(!screen.shows(files, part));
+}
+
+#[gpui_kit::test]
+fn closing_while_a_whole_folder_goes_up_does_not_warn_about_parts(cx: &mut TestAppContext) {
+    let (mut screen, files) = a_whole_folder_goes_up(cx);
+    screen.close(files);
+    let asked = screen.panels.question().expect("問題");
+    assert!(!asked.told.contains("part of a folder"), "{}", asked.told);
+}
+
+#[gpui_kit::test]
+fn a_file_the_host_is_using_says_so(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["b.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_in_use");
+    select(&mut screen, files, "b.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    let read = screen.read_by_screen_reader(files);
+    let told = "In use on the host. Try again later";
+    assert!(read.iter().any(|text| text.contains(told)), "{read:?}");
+}
+
+#[gpui_kit::test]
+fn a_name_the_host_does_not_allow_is_explained(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["b.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .does_not_allow_the_name(&there("b.txt"));
+    select(&mut screen, files, "b.txt");
+    screen.press_in(files, rename_key(System::Mac));
+    screen.press_in(files, SELECT_ALL);
+    screen.write_in(files, "aux");
+    screen.press_in(files, "enter");
+    let told = status(&mut screen, files);
+    assert!(told.starts_with("You can’t use this name."), "{told}");
 }
 
 #[gpui_kit::test]

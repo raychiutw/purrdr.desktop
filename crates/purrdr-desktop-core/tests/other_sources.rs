@@ -804,6 +804,27 @@ fn an_unclear_outcome_is_told_and_never_sent_again() {
 }
 
 #[test]
+fn an_unclear_message_elsewhere_is_the_same_one_after_reopening() {
+    let mut running = at_work(&["read", "send"]);
+    running.wait(6);
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    send(&mut running, "Check March too");
+    let computer = running.crashes();
+    host.agent().answers_at_once();
+    let mut running = Running::on(computer);
+    running.finish_retries();
+    open(&mut running, "Ledger totals");
+    let unknown = [("Check March too", OutgoingStatus::Unknown)];
+    assert_eq!(outgoing(&running), unknown);
+    assert_eq!(&*running.state().composer().draft, "");
+    send_again(&mut running, "Check March too");
+    assert_eq!(host.agent().prompts(), ["Check March too"]);
+    let delivered = [("Check March too", OutgoingStatus::Delivered)];
+    assert_eq!(outgoing(&running), delivered);
+}
+
+#[test]
 fn a_message_seen_after_reconnecting_is_not_shown_twice() {
     let mut running = at_work(&["read", "send"]);
     let host = running.computer.host.clone();

@@ -99,9 +99,33 @@ fn a_large_text_can_only_be_downloaded() {
     assert!(!shown.is_read);
     assert!(matches!(
         shown.trouble,
-        Some(FilesTrouble::TextTooLarge | FilesTrouble::TooLarge)
+        Some(FilesTrouble::TextTooLarge { .. } | FilesTrouble::TooLarge { .. })
     ));
     assert!(running.desktop.take_files_to_open().is_empty());
+}
+
+#[test]
+fn a_text_the_host_cannot_open_tells_its_size_only_when_the_host_does() {
+    let mut running = Running::with_files(&["large.log", "older.log"]);
+    let files = running.managed_files();
+    files.is_too_large(&there("large.log"), 3_145_728);
+    files.refuses(&there("older.log"), "files_too_large");
+    for (name, size) in [("large.log", Some(3_145_728)), ("older.log", None)] {
+        running.on_files(FilesAct::Open(there(name)));
+        let shown = running.state().editors.last().expect("編輯視窗");
+        assert_eq!(shown.trouble, Some(FilesTrouble::TextTooLarge { size }));
+    }
+}
+
+#[test]
+fn what_grew_too_long_to_save_tells_its_size() {
+    let mut running = editing("short");
+    write(&mut running, &"a".repeat((1 << 20) + 5));
+    act(&mut running, EditorAct::Save);
+    let size = Some((1 << 20) + 5);
+    let too_large = Some(FilesTrouble::TextTooLarge { size });
+    assert_eq!(editor(&running).not_saved, too_large);
+    assert_eq!(on_host(&running), "short");
 }
 
 #[test]

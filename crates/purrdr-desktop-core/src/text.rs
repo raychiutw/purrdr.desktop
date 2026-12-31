@@ -828,8 +828,8 @@ texts! {
         zh_hant: "連線中斷了。",
     }
     ChangesFailed {
-        en: "The host couldn’t read them. If git isn’t installed there, install it and try again.",
-        zh_hant: "主機讀不到。如果主機沒有安裝 git，請先安裝，再試一次。",
+        en: "The host couldn’t read them. Try again later.",
+        zh_hant: "主機讀不到。請稍後再試。",
     }
     ChangesFolderUnknown {
         en: "The host doesn’t know which folder the agent works in yet. Try again once it starts.",
@@ -862,6 +862,18 @@ texts! {
     DiffTooLargeTold {
         en: "There’s too much to show here. Look at it on the host.",
         zh_hant: "內容太多，無法在這裡顯示。請在主機上看。",
+    }
+    DiffTooLargeLines {
+        en: "Lines added: {added}. Lines removed: {deleted}. That’s too much to show here. Look at it on the host.",
+        zh_hant: "增加 {added} 行、刪除 {deleted} 行。內容太多，無法在這裡顯示。請在主機上看。",
+    }
+    DiffTooLargeSize {
+        en: "The host didn’t count the changed lines. Look at it on the host.",
+        zh_hant: "主機沒有計算改了幾行。請在主機上看。",
+    }
+    ChangedFileSize {
+        en: "This file is {size}.",
+        zh_hant: "這個檔案有 {size}。",
     }
     BinaryFile {
         en: "Binary File",
@@ -5471,6 +5483,10 @@ texts! {
         en: "Send Again",
         zh_hant: "再送一次",
     }
+    SendAsNew {
+        en: "Send as New Message",
+        zh_hant: "當成新訊息傳送",
+    }
     Sending {
         en: "Sending…",
         zh_hant: "傳送中…",
@@ -5482,6 +5498,14 @@ texts! {
     MayHaveArrived {
         en: "This may or may not have arrived. Check the conversation, then decide.",
         zh_hant: "不確定有沒有送到。先看一下對話再決定。",
+    }
+    CannotTellIfArrived {
+        en: "This may have arrived, but that can no longer be checked. Look at the conversation before sending it again.",
+        zh_hant: "可能已經送到，但現在無法確認了。先看一下對話，再決定要不要重送。",
+    }
+    FilesAreGone {
+        en: "The attachments weren’t kept. Put the message back, then add them again.",
+        zh_hant: "附件沒有保留。請先放回輸入框，再重新加入附件。",
     }
     QueuedForReconnect {
         en: "Queued · Sends when reconnected",
@@ -6262,6 +6286,10 @@ texts! {
     WorktreeNeedsGit {
         en: "“{name}” isn’t a Git project, so it can’t have worktrees.",
         zh_hant: "「{name}」不是 Git 專案，不能新增 worktree。",
+    }
+    GitNotOnHost {
+        en: "Git isn’t installed on this host. Install it there, then try again.",
+        zh_hant: "這台主機沒有安裝 Git。請先在主機上安裝，再試一次。",
     }
     BranchNotAllowed {
         en: "This name can’t be used for a branch. Use a shorter one without spaces or special characters.",
@@ -7780,8 +7808,8 @@ texts! {
         zh_hant: "主機空間不足",
     }
     FileInUse {
-        en: "In use by another program",
-        zh_hant: "正在被其他程式使用",
+        en: "In use on the host. Try again later",
+        zh_hant: "主機上正在使用，請稍後再試",
     }
     FileNotText {
         en: "Not plain text",
@@ -7791,9 +7819,17 @@ texts! {
         en: "Larger than this host accepts",
         zh_hant: "超過這台主機能接受的大小",
     }
+    FileHostTakesLessThan {
+        en: "{size}, larger than this host accepts",
+        zh_hant: "{size}，超過這台主機能接受的大小",
+    }
     FileTooLarge {
         en: "Too large for this connection",
         zh_hant: "這個連線方式傳不了這麼大的檔案",
+    }
+    FileTooLargeAt {
+        en: "{size}, too large for this connection",
+        zh_hant: "{size}，這個連線方式傳不了這麼大的檔案",
     }
     FileChangedMeanwhile {
         en: "The file changed during the transfer",
@@ -8070,6 +8106,10 @@ texts! {
     TooLargeToEdit {
         en: "This file is over 1 MB, so you can only download it.",
         zh_hant: "這個檔案超過 1 MB，只能下載。",
+    }
+    TooLargeToEditAt {
+        en: "This file is {size}. Files over 1 MB can only be downloaded.",
+        zh_hant: "這個檔案有 {size}。超過 1 MB 的檔案只能下載。",
     }
     NotTextToEdit {
         en: "This file isn’t plain text, so you can only download it.",
@@ -8483,6 +8523,10 @@ texts! {
         en: "Too large to preview here (over {size}).",
         zh_hant: "檔案太大，無法在這裡預覽（超過 {size}）。",
     }
+    TooLargeToPreviewAt {
+        en: "This file is {size}, too large to preview here (over {limit}).",
+        zh_hant: "檔案有 {size}，太大而無法在這裡預覽（超過 {limit}）。",
+    }
     FileIsGone {
         en: "This file is no longer on the host.",
         zh_hant: "主機上已沒有這個檔案。",
@@ -8678,6 +8722,10 @@ texts! {
     TooLargeToDownload {
         en: "Too large to download here (over {size}).",
         zh_hant: "檔案太大，無法從這裡下載（超過 {size}）。",
+    }
+    TooLargeToDownloadAt {
+        en: "This file is {size}, too large to download here (over {limit}).",
+        zh_hant: "檔案有 {size}，太大而無法從這裡下載（超過 {limit}）。",
     }
     FileJustChanged {
         en: "The file just changed on the host. No partial file was kept.",
@@ -9095,14 +9143,6 @@ texts! {
         en: "Pair Again…",
         zh_hant: "重新配對…",
     }
-    PairToolAgainTitle {
-        en: "Pair Again",
-        zh_hant: "重新配對",
-    }
-    WhenToPairAgain {
-        en: "If {name} chats don’t show up, go through the pairing steps again.",
-        zh_hant: "看不到 {name} 的聊天時，重新做一次配對的步驟。",
-    }
     MakePairingLinkOnMac {
         en: "Open {name} on this host, open a new terminal, paste this line, then press Return:",
         zh_hant: "在這台主機上打開 {name}，開一個新的終端機，貼上這行再按 Return：",
@@ -9123,17 +9163,13 @@ texts! {
         en: "In the same terminal, paste this line, press Enter, then paste the link:",
         zh_hant: "在同一個終端機貼上這行，按 Enter，再貼上剛才的連結：",
     }
-    HostOnMacOrWindows {
-        en: "macOS or Windows",
-        zh_hant: "macOS 或 Windows 主機",
-    }
-    HostOnLinux {
-        en: "Linux",
-        zh_hant: "Linux 主機",
-    }
     PairingLinkIsAPassword {
         en: "This link works like a password, so don’t share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link.",
         zh_hant: "這條連結等於密碼，不要傳給別人。貼上時畫面不會顯示內容，這是正常的。Purrdr 不會收到這條連結。",
+    }
+    HostGivesNoCommands {
+        en: "This host didn’t provide the commands for pairing {name}, so Purrdr doesn’t know them. Update the host service, then check again.",
+        zh_hant: "這台主機沒有提供配對 {name} 的指令，所以 Purrdr 不知道要執行什麼。請更新主機服務，再重新檢查。",
     }
     PairingUpdatesPage {
         en: "This page updates by itself once {name} is paired.",

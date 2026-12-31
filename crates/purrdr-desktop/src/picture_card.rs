@@ -181,11 +181,17 @@ fn loading(
 }
 
 pub fn told_trouble(trouble: FileTrouble, words: &Words) -> String {
+    if let FileTrouble::TooLarge { size: Some(size) } = trouble {
+        return words
+            .get(Text::TooLargeToPreviewAt)
+            .replace("{size}", &told_file_size(size))
+            .replace("{limit}", &told_file_size(LARGEST_FILE));
+    }
     let text = match trouble {
         FileTrouble::Missing => Text::FileIsGone,
         FileTrouble::NotAFile => Text::NotAFile,
         FileTrouble::NotAllowed => Text::FileNotAllowed,
-        FileTrouble::TooLarge => Text::TooLargeToPreview,
+        FileTrouble::TooLarge { .. } => Text::TooLargeToPreview,
         FileTrouble::HostTooOld => Text::UpdateToSeePictures,
         FileTrouble::Changed
         | FileTrouble::LostConnection

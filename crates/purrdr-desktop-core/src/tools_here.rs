@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    AdeCreation, AdeSetup, CannotCreateReason, Connection, CreatableKind, Error, HostOs, SourceId,
+    AdeCreation, AdeSetup, CannotCreateReason, Connection, CreatableKind, Error, SourceId,
     SourceState,
 };
 
@@ -30,10 +30,10 @@ pub enum FirstStep<'a> {
 pub struct ToolsHere(Vec<ToolHere>);
 
 impl ToolHere {
-    fn new(known: AdeCreation, host_os: Option<HostOs>) -> Self {
+    fn new(known: AdeCreation) -> Self {
         let refused = known.cannot_create.into_iter();
         Self {
-            tool: ToolOnHost::new(known.ade, host_os),
+            tool: ToolOnHost::new(known.ade),
             creates: known.creates,
             cannot_create: refused.map(|it| (it.kind, it.reason)).collect(),
             setup: known.setup,
@@ -119,11 +119,7 @@ pub(crate) struct ToolsSeen {
 
 impl ToLookAtTools {
     pub async fn run(self, connection: &Connection) -> ToolsSeen {
-        let host_os = connection.host_os();
-        let read = |tools: Vec<_>| {
-            let tools = tools.into_iter();
-            ToolsHere(tools.map(|known| ToolHere::new(known, host_os)).collect())
-        };
+        let read = |tools: Vec<_>| ToolsHere(tools.into_iter().map(ToolHere::new).collect());
         ToolsSeen {
             tools: connection.creations().await.map(read),
             host: self.host,

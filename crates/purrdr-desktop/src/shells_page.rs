@@ -54,7 +54,7 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
         .map(|trouble| (Text::ShellNotEnded, trouble));
     let troubles = [trouble, not_ended].into_iter().flatten();
     let troubles = troubles.map(|(told, trouble)| {
-        let told = words.get(told).replace("{reason}", words.get(why(trouble)));
+        let told = words.get(told).replace("{reason}", &why(trouble, words));
         small_trouble(&told, cx).into_any_element()
     });
     let troubles: Vec<_> = troubles.collect();

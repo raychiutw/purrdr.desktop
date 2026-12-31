@@ -50,7 +50,7 @@ pub(crate) struct Creating {
     agents: Vec<(&'static str, &'static [&'static str])>,
     default: Option<&'static str>,
     choices: Value,
-    bots: Vec<(String, String, String)>,
+    bots: Vec<Value>,
     outcomes: Vec<Value>,
     lists_nothing_new: bool,
     count: usize,
@@ -134,10 +134,7 @@ impl Records {
 impl Creating {
     fn options(&self, asked: &Value) -> Value {
         if asked["kind"] == "bot_group" {
-            let bots = self.bots.iter();
-            let bots =
-                bots.map(|(id, name, agent)| json!({"id": id, "name": name, "agent": agent}));
-            return json!({"bots": bots.collect::<Vec<_>>()});
+            return json!({"bots": self.bots});
         }
         let agents = self.agents.iter();
         let agents = agents.map(|(agent, opens)| json!({"agent": agent, "opens": opens}));
@@ -187,8 +184,13 @@ impl FakeHost {
 
     pub fn has_bots(&self, bots: impl IntoIterator<Item = (&'static str, &'static str)>) {
         let bots = bots.into_iter();
-        let bots = bots.map(|(id, name)| (id.into(), name.into(), "claude".into()));
+        let bots = bots.map(|(id, name)| json!({"id": id, "name": name, "agent": "claude"}));
         self.records().elsewhere.creating.bots = bots.collect();
+    }
+
+    pub fn lists_bots(&self, bots: Value) {
+        let bots = bots.as_array().expect("Bot 清單").clone();
+        self.records().elsewhere.creating.bots = bots;
     }
 
     pub fn answers_new_with(&self, outcome: Value) {

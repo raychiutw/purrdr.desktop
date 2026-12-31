@@ -479,6 +479,30 @@ fn a_group_takes_one_to_thirty_two_bots() {
 }
 
 #[test]
+fn a_bot_in_a_project_is_told_apart_from_one_without() {
+    for source in SOURCES {
+        let mut running = beside_herdr(source);
+        running.computer.host.lists_bots(json!([
+            {"id": "b1", "name": "Reviewer", "agent": "claude", "project": "payments"},
+            {"id": "b2", "name": "Reviewer", "agent": "claude"},
+            {"id": "b3", "name": "Reviewer", "project": "docs"},
+        ]));
+        running.apply(Action::New(NewItem::BotGroup(id(source))));
+        let bots = form(&running).bots.iter();
+        let bots: Vec<_> = bots
+            .map(|bot| (bot.project.as_deref(), bot.agent.as_deref()))
+            .collect();
+        let agent = Some("Claude Code");
+        let expected = [
+            (Some("payments"), agent),
+            (None, agent),
+            (Some("docs"), None),
+        ];
+        assert_eq!(bots, expected);
+    }
+}
+
+#[test]
 fn a_group_needs_a_bot_first() {
     let source = SOURCES[0];
     let mut running = beside_herdr(source);

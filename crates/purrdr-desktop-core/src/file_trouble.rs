@@ -22,9 +22,9 @@ pub enum FilesTrouble {
     DiskFull,
     InUse,
     NotText,
-    TextTooLarge,
-    HostTakesLess,
-    TooLarge,
+    TextTooLarge { size: Option<u64> },
+    HostTakesLess { size: Option<u64> },
+    TooLarge { size: Option<u64> },
     Changed,
     NotCounted,
     Interrupted,
@@ -58,9 +58,9 @@ impl From<Error> for FilesTrouble {
             Error::HostDiskFull => Self::DiskFull,
             Error::FileInUse => Self::InUse,
             Error::NotText => Self::NotText,
-            Error::TextTooLarge { .. } => Self::TextTooLarge,
-            Error::FileTooLarge { .. } => Self::HostTakesLess,
-            Error::TransferTooLarge { .. } => Self::TooLarge,
+            Error::TextTooLarge { size } => Self::TextTooLarge { size },
+            Error::FileTooLarge { size } => Self::HostTakesLess { size },
+            Error::TransferTooLarge { size } => Self::TooLarge { size },
             Error::FileChanged => Self::Changed,
             Error::NotCounted => Self::NotCounted,
             Error::UploadFailed => Self::Interrupted,
@@ -78,7 +78,9 @@ impl From<Cause> for FilesTrouble {
             Cause::HostBusy => Self::HostBusy,
             Cause::Refused(Refusal::ReadOnly) => Self::ReadOnly,
             Cause::OutcomeUnknown => Self::Unsure,
-            Cause::Herdr(_) | Cause::Refused(_) | Cause::Unknown => Self::Failed,
+            Cause::Herdr(_) | Cause::Refused(_) | Cause::MessageExpired | Cause::Unknown => {
+                Self::Failed
+            }
         }
     }
 }

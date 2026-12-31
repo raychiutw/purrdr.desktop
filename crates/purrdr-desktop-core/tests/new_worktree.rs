@@ -6,7 +6,9 @@ use purrdr_desktop_core::{
     Action, Blocked, Content, NewChat, NewChatAct, NewWorktree, Typed, WorktreeAct, WorktreeStage,
     WorktreeTrouble,
 };
-use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, git_refused, herdr_error};
+use purrdr_desktop_testing::{
+    Computer, FakeChat, FakeHost, git_not_installed, git_refused, herdr_error,
+};
 use support::Running;
 
 const BRANCH: &str = "fix/late-refunds";
@@ -213,6 +215,7 @@ fn every_other_reason_is_told_apart() {
             WorktreeTrouble::WorkspaceGone,
         ),
         (herdr_error("something_else"), WorktreeTrouble::Unknown),
+        (git_not_installed(), WorktreeTrouble::GitNotInstalled),
         (git_refused(""), WorktreeTrouble::Refused(None)),
     ] {
         let mut running = with_chats_on(|_| {});

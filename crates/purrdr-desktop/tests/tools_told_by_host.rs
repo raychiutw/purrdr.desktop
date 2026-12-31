@@ -15,11 +15,12 @@ use support::{
     says, strike, tab_until, type_text,
 };
 
-const PAIR: &str = "orca pair --mobile --address 127.0.0.1";
+const PAIR: &str = "orca link --for purrdr";
+const HAND_OVER: &str = "purrdr ade pair orca --stdin";
 const NO_TOOL: &str = "沒有能用的工具";
 const WARNING: (&str, usize) = ("host-hint", 0);
 const TRY_AGAIN: (&str, usize) = ("try-host", 0);
-const PAIR_ON_LINUX: &str = "orca-ide pair --mobile --address 127.0.0.1";
+const PAIR_ON_LINUX: &str = "/opt/Orca/orca-ide link --for purrdr";
 
 fn with(tool: FakeTool, cx: &mut TestAppContext) -> Screen<'_> {
     with_on(Computer::new(), System::Mac, tool, cx)
@@ -131,10 +132,16 @@ fn every_state_has_its_own_words(cx: &mut TestAppContext) {
     assert_eq!(missing, Vec::<String>::new());
 }
 
-fn shows_three_steps(system: System, os: &'static str, command: &str, cx: &mut TestAppContext) {
+fn shows_three_steps(
+    system: System,
+    os: &'static str,
+    command: &'static str,
+    cx: &mut TestAppContext,
+) {
     let computer = Computer::new();
     computer.host.runs(os);
-    let mut screen = with_on(computer, system, orca("not_paired"), cx);
+    let orca = orca("not_paired").pairs_with(command, HAND_OVER);
+    let mut screen = with_on(computer, system, orca, cx);
     let settings = open_host_page(&mut screen);
     screen.click(settings, ("open-tool", 1_usize));
     let copies = if system == System::Mac {
@@ -144,7 +151,7 @@ fn shows_three_steps(system: System, os: &'static str, command: &str, cx: &mut T
     };
     let told = [
         command,
-        "purrdr orca connect",
+        HAND_OVER,
         &format!("{copies}出現的連結"),
         "這條連結等於密碼，不要傳給別人。",
         "Purrdr 不會收到這條連結。",
@@ -153,7 +160,7 @@ fn shows_three_steps(system: System, os: &'static str, command: &str, cx: &mut T
     says(&mut screen, settings, &told);
     for (button, copied) in [
         ("make-link-command", command),
-        ("hand-over-link-command", "purrdr orca connect"),
+        ("hand-over-link-command", HAND_OVER),
     ] {
         let reached = tab_until(&mut screen, settings, |window| {
             window.find(button).focused() == Some(true)

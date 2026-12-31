@@ -14,7 +14,7 @@ pub struct FakeAgent {
 struct Records {
     prompts: Vec<(String, String)>,
     times_asked: usize,
-    known: HashMap<String, Value>,
+    known: HashMap<(String, String), Value>,
     outcomes: HashMap<&'static str, &'static str>,
     prompt_refusal: Option<Value>,
     stop_outcome: Option<Value>,
@@ -157,12 +157,13 @@ impl FakeAgent {
         std::mem::take(&mut self.records().held)
     }
 
-    pub(crate) fn answer(&self, asked: &Value) -> Option<Vec<Value>> {
+    pub(crate) fn answer(&self, asked: &Value, device: &str) -> Option<Vec<Value>> {
         let mut records = self.records();
         let mut answer = match asked["type"].as_str()? {
             "agent.prompt" => {
                 records.times_asked += 1;
-                let key = asked["idempotency_key"].as_str()?.to_owned();
+                let key = asked["idempotency_key"].as_str()?;
+                let key = (device.to_owned(), key.to_owned());
                 match records.known.get(&key) {
                     Some(known) => known.clone(),
                     None => {

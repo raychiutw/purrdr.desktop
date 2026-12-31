@@ -153,15 +153,16 @@ fn name(screen: &mut Screen, name: &str) {
 
 #[gpui_test]
 fn an_unpaired_tool_shows_how_to_pair_it(cx: &mut TestAppContext) {
-    let computer = in_chinese(computer(orca().state("not_paired")));
+    let given = orca().pairs_with("orca link --for purrdr", "purrdr ade pair orca --stdin");
+    let computer = in_chinese(computer(given.state("not_paired")));
     let mut screen = joined(computer, System::CURRENT, cx);
     says(
         &mut screen,
         &[
             "配對 Orca",
             " 上有 Orca，但還沒有配對。配對後才看得到聊天。",
-            "pair --mobile --address 127.0.0.1",
-            "purrdr orca connect",
+            "orca link --for purrdr",
+            "purrdr ade pair orca --stdin",
             "稍後再設定",
             "配對好之後，會自動打開聊天列表。",
         ],

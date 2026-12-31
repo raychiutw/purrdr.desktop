@@ -67,16 +67,24 @@ fn one(
             .files
             .iter()
             .filter(|file| !is_picture(file))
-            .map(|file| file.name.to_string())
+            .map(|file| &file.name)
+            .chain(&message.lost_files)
+            .map(ToString::to_string)
             .collect(),
     };
     let has_bubble = !said.text.is_empty() || !said.files.is_empty();
     let pictures = message.files.iter().filter(|file| is_picture(file));
     let pictures: Vec<_> = pictures.map(|file| picture(file, &id, cx)).collect();
     let text = words.get(describe(message.status, line));
+    let text: SharedString = match message.can_send_again {
+        true => text.into(),
+        false => words
+            .one_after_another(text, words.get(Text::FilesAreGone))
+            .into(),
+    };
     let failed = matches!(
         message.status,
-        OutgoingStatus::NotSent(_) | OutgoingStatus::Unknown
+        OutgoingStatus::NotSent(_) | OutgoingStatus::Unknown | OutgoingStatus::CannotTell
     );
     let color = if failed {
         cx.theme().danger
@@ -100,10 +108,11 @@ fn one(
         let (chat, id) = key();
         button(name, label, icon, Action::DismissOutgoing(chat, id))
     };
-    let again = || {
+    let again = |label: Text| {
         let (chat, id) = key();
         let icon = Icon::new(IconName::ArrowUp);
-        button("again", Text::SendAgain, icon, Action::SendAgain(chat, id))
+        let again = button("again", label, icon, Action::SendAgain(chat, id));
+        message.can_send_again.then_some(again)
     };
     let close = || Icon::new(IconName::Close);
     let actions = match message.status {
@@ -111,9 +120,27 @@ fn one(
         OutgoingStatus::Queued => vec![dismiss("cancel", Text::Cancel, close())],
         OutgoingStatus::NotSent(_) => {
             let trash = Icon::new(MoreIcons::Trash);
-            vec![again(), dismiss("delete", Text::DeleteMessage, trash)]
+            let delete = dismiss("delete", Text::DeleteMessage, trash);
+            again(Text::SendAgain).into_iter().chain([delete]).collect()
         }
-        OutgoingStatus::Unknown => vec![dismiss("hide", Text::Hide, close()), again()],
+        OutgoingStatus::Unknown => {
+            let hide = dismiss("hide", Text::Hide, close());
+            [hide].into_iter().chain(again(Text::SendAgain)).collect()
+        }
+        OutgoingStatus::CannotTell => {
+            let hide = dismiss("hide", Text::Hide, close());
+            let back = (!message.can_send_again && line.can_put_back).then(|| {
+                let (chat, id) = key();
+                let icon = Icon::new(IconName::Undo2);
+                let back = Action::EditOutgoing(chat, id);
+                button("back", Text::PutBackInMessageBox, icon, back)
+            });
+            [hide]
+                .into_iter()
+                .chain(again(Text::SendAsNew))
+                .chain(back)
+                .collect()
+        }
     };
     let is_queued = message.status == OutgoingStatus::Queued;
     let put_back = matches!(message.status, OutgoingStatus::NotSent(_)).then(|| PutBack {
@@ -125,7 +152,7 @@ fn one(
     let status = labelled(
         SharedString::from(format!("{id}-status")),
         Role::Status,
-        text.into(),
+        text.clone(),
     )
     .flex()
     .min_w_0()
@@ -171,6 +198,7 @@ fn one(
         return sent.into_any_element();
     };
     let (text, words) = (message.text.clone(), *words);
+    let can_send_again = message.can_send_again;
     let copy = SharedString::from(words.copying(Text::Copy, cx));
     let menu = move |_: &mut Window, _: &mut App| {
         let (again, back, delete) = (put_back.clone(), put_back.clone(), put_back.clone());
@@ -178,6 +206,7 @@ fn one(
         Menu::new()
             .choice(
                 Choice::new(words.get(Text::SendAgain))
+                    .disabled(!can_send_again)
                     .on_choose(move |_, cx| again.act(Action::SendAgain, cx)),
             )
             .choice(
@@ -248,6 +277,7 @@ fn describe(status: OutgoingStatus, line: Line) -> Text {
         OutgoingStatus::Sending => Text::Sending,
         OutgoingStatus::Delivered => Text::Delivered,
         OutgoingStatus::Unknown => Text::MayHaveArrived,
+        OutgoingStatus::CannotTell => Text::CannotTellIfArrived,
         OutgoingStatus::NotSent(why) => why_not_sent(why, false),
     }
 }

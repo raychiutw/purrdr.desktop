@@ -2,6 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use purrdr_relay_client::{Connection, Credentials, Error};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::sleep;
 
@@ -148,6 +150,19 @@ impl RelayJoined {
             _ if had_relay => Self::Failed(NotOnRelay::OldMayHaveStopped),
             _ => Self::Failed(NotOnRelay::Unsettled),
         }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct PairingMark(String);
+
+impl PairingMark {
+    pub fn of(credentials: &Credentials) -> Option<Self> {
+        let digest = Sha256::digest(device_of(credentials)?);
+        Some(Self(
+            digest.iter().map(|byte| format!("{byte:02x}")).collect(),
+        ))
     }
 }
 

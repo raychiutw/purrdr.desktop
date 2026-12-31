@@ -1,17 +1,17 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::button::Button;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, div};
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Host, HostPart, HostUpkeep, LinkCommand, PairingCommands, SourceId, State, Text,
-    ToolOnHost, ToolStanding, UpkeepAct, UpkeepTrouble,
+    Action, Host, HostPart, HostUpkeep, PairingCommands, SourceId, State, Text, ToolOnHost,
+    ToolStanding, UpkeepAct, UpkeepTrouble,
 };
 
 use crate::add_host::step;
 use crate::controls::ButtonLook as _;
 use crate::host_status::moment_in_a_sentence;
-use crate::parts::{Command, Copies, Words, card, heading, note, small_note};
+use crate::parts::{Command, Copies, Words, card, heading, note};
 use crate::system::{System, running};
 use crate::upkeep_parts::{
     Door, Mark, act, check_again, door, doors, fact, group, not_read, offline, outcome, too_old,
@@ -126,6 +126,9 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, id: &SourceId, words: &Words, cx: 
                         layout::BODY_TEXT,
                     ))
                     .child(card(cx).child(pairing_steps(tool, words, cx)))
+                    .when(tool.pairing_commands.is_none(), |steps| {
+                        steps.child(h_flex().child(check_again(&host.id, words, cx)))
+                    })
                     .child(note(&words.about(Text::PairingUpdatesPage, &name), cx)),
             )
         })
@@ -183,63 +186,33 @@ fn pairing_again(
     words: &Words,
     cx: &App,
 ) -> Option<Div> {
+    if tool.standing != ToolStanding::NeedsPairingAgain {
+        return None;
+    }
     let shows = upkeep.tools.shows_pairing(tool);
     let (host, id) = (host.id.clone(), tool.id.clone());
-    let button = |shown: bool| {
-        Button::new("pair-again").on_click(move |_, _, cx| {
-            act(&host, UpkeepAct::ShowPairing(id.clone(), shown), cx);
-        })
-    };
-    match tool.standing {
-        ToolStanding::NeedsPairingAgain => {
-            let title = words.about(Text::ToolLostPairing, &tool.name);
-            let told = words.about(Text::PairToolAgain, &tool.name);
-            let next = (!shows).then(|| {
-                let label = words.asking(Text::PairToolAgainEllipsis, cx);
-                button(true).main(cx).label(label)
-            });
-            Some(outcome(Mark::Caution, &title, Some(&told), next, cx))
-        }
-        ToolStanding::Ready => {
-            let title = words.get(Text::PairToolAgainTitle);
-            let told = words.about(Text::WhenToPairAgain, &tool.name);
-            let icon = match shows {
-                true => IconName::ChevronDown,
-                false => IconName::ChevronRight,
-            };
-            let button = button(!shows)
-                .ghost()
-                .w_full()
-                .h_auto()
-                .px(layout::CARD_INSET)
-                .py(layout::GAP)
-                .accessibility_label(format!("{title}, {told}"))
-                .aria_expanded(shows)
-                .child(
-                    h_flex()
-                        .w_full()
-                        .gap(layout::GAP)
-                        .child(Icon::new(icon).small())
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_w_0()
-                                .items_start()
-                                .child(title)
-                                .child(small_note(&told, cx)),
-                        ),
-                );
-            Some(doors([button], cx))
-        }
-        _ => None,
-    }
+    let title = words.about(Text::ToolLostPairing, &tool.name);
+    let told = words.about(Text::PairToolAgain, &tool.name);
+    let next = (!shows).then(|| {
+        Button::new("pair-again")
+            .main(cx)
+            .label(words.asking(Text::PairToolAgainEllipsis, cx))
+            .on_click(move |_, _, cx| {
+                act(&host, UpkeepAct::ShowPairing(id.clone(), true), cx);
+            })
+    });
+    Some(outcome(Mark::Caution, &title, Some(&told), next, cx))
 }
 
 pub fn pairing_steps(tool: &ToolOnHost, words: &Words, cx: &App) -> Div {
-    let PairingCommands {
+    let Some(PairingCommands {
         make_a_link,
         hand_over,
-    } = tool.pairing_commands();
+    }) = tool.pairing_commands.clone()
+    else {
+        let told = words.about(Text::HostGivesNoCommands, &tool.name);
+        return v_flex().w_full().child(note(&told, cx));
+    };
     let [make, copy, paste] = match running(cx) {
         System::Mac => [
             Text::MakePairingLinkOnMac,
@@ -252,26 +225,8 @@ pub fn pairing_steps(tool: &ToolOnHost, words: &Words, cx: &App) -> Div {
             Text::HandOverLink,
         ],
     };
-    let commands = v_flex().w_full().gap(layout::GAP);
-    let commands = match make_a_link {
-        LinkCommand::ForThisHost(command) => commands.child(
-            Command::new("make-link-command", command, words).told_as(Copies::CommandInStep("1")),
-        ),
-        LinkCommand::BySystem {
-            on_mac_and_windows,
-            on_linux,
-        } => commands
-            .child(note(words.get(Text::HostOnMacOrWindows), cx))
-            .child(
-                Command::new("make-link-command", on_mac_and_windows, words)
-                    .told_as(Copies::CommandFor(Text::HostOnMacOrWindows)),
-            )
-            .child(note(words.get(Text::HostOnLinux), cx))
-            .child(
-                Command::new("make-link-on-linux-command", on_linux, words)
-                    .told_as(Copies::CommandFor(Text::HostOnLinux)),
-            ),
-    };
+    let commands =
+        Command::new("make-link-command", make_a_link, words).told_as(Copies::CommandInStep("1"));
     let hand_over = Command::new("hand-over-link-command", hand_over, words)
         .told_as(Copies::CommandInStep("3"));
     v_flex()

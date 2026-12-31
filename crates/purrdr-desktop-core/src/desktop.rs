@@ -54,7 +54,7 @@ use crate::outbox::{InLine, Outbox, Turn};
 use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
-use crate::relay_access::{RelayJoined, ToJoinRelay};
+use crate::relay_access::{PairingMark, RelayJoined, ToJoinRelay};
 use crate::relay_quota::RelayQuotas;
 use crate::relay_upkeep::RelayTended;
 use crate::relays::{Joined, KeptRelay, Relays};
@@ -5579,7 +5579,7 @@ impl Desktop {
         let keeps = self.state.offline_content.is_on;
         let is_kept = self.unsent.keep(if keeps { &unsent } else { &[] });
         self.state.unsent = UnsentMessages {
-            count: unsent.len(),
+            count: unsent.iter().filter(|it| it.message.is_in_line).count(),
             last_until_quit: !(keeps && is_kept),
         };
     }
@@ -5801,7 +5801,10 @@ impl Desktop {
             });
             message.map_err(Cause::from)
         };
-        let Some((id, message)) = outbox.start_next(now_with, turn, changes, compose) else {
+        let pairing = self.hosts.pairing(chat.host());
+        let is_same_pairing = |sent_by: Option<&PairingMark>| line.is_err() || sent_by == pairing;
+        let next = outbox.start_next(now_with, is_same_pairing, turn, changes, compose);
+        let Some((id, message)) = next else {
             return;
         };
         outbox.went_in(conversation);
@@ -5809,7 +5812,7 @@ impl Desktop {
             Ok(connection) => connection,
             Err(why) => return outbox.not_sent(id, why.into()),
         };
-        outbox.is_sent_by(&connection, counterpart);
+        outbox.is_sent_by(&connection, counterpart, pairing, now);
         self.keep_unsent();
         let errand = Errand::Send(chat.clone(), id, message);
         self.runner

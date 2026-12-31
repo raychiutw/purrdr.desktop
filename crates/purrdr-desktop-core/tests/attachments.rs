@@ -813,6 +813,22 @@ fn an_upload_that_was_refused_says_why() {
 }
 
 #[test]
+fn an_upload_to_a_busy_host_can_be_tried_again() {
+    let (mut running, files) = (talking(), Files::new());
+    let host = running.computer.host.clone();
+    host.refuses("file.upload.start", "internal_error");
+    attach(&mut running, [files.with("notes.txt", b"notes")]);
+    send(&mut running, "Read this");
+    assert_eq!(attaching(&running).trouble, Some(UploadTrouble::HostBusy));
+    assert_eq!(&*running.state().composer().draft, "Read this");
+    assert!(prompts(&running).is_empty());
+    host.accepts("file.upload.start");
+    send_it(&mut running);
+    assert_eq!(attaching(&running).trouble, None);
+    assert_eq!(prompts(&running), ["Read this\n/tmp/purrdr-uploads/0.txt"]);
+}
+
+#[test]
 fn what_was_uploaded_and_waits_its_turn_does_not_go_to_another_conversation() {
     let (mut running, files) = (talking(), Files::new());
     let host = running.computer.host.clone();

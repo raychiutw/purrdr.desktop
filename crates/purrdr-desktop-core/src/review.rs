@@ -559,7 +559,7 @@ impl DraftReview {
             told: self.sent.as_ref().and_then(|sent| match sent.status {
                 OutgoingStatus::Queued | OutgoingStatus::Sending => Some(ReviewTold::Sending),
                 OutgoingStatus::NotSent(why) => Some(ReviewTold::NotSent(why)),
-                OutgoingStatus::Unknown => Some(ReviewTold::Unsure),
+                OutgoingStatus::Unknown | OutgoingStatus::CannotTell => Some(ReviewTold::Unsure),
                 OutgoingStatus::Delivered => None,
             }),
         }

@@ -1,7 +1,9 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{App, IntoElement, ParentElement as _, Role, Styled as _};
-use purrdr_desktop_core::{Action, FileItem, FileKind, FilesAct, FilesTrouble, HostId, Text};
+use purrdr_desktop_core::{
+    Action, FileItem, FileKind, FilesAct, FilesTrouble, HostId, Text, told_file_size,
+};
 
 use crate::app;
 use crate::parts::{Words, labelled};
@@ -23,7 +25,17 @@ pub fn show_in_folder(cx: &App) -> Text {
     }
 }
 
-pub fn why(trouble: FilesTrouble) -> Text {
+pub fn why(trouble: FilesTrouble, words: &Words) -> String {
+    let (text, size) = match trouble {
+        FilesTrouble::TextTooLarge { size: Some(size) }
+        | FilesTrouble::HostTakesLess { size: Some(size) } => (Text::FileHostTakesLessThan, size),
+        FilesTrouble::TooLarge { size: Some(size) } => (Text::FileTooLargeAt, size),
+        trouble => return words.get(briefly(trouble)).to_owned(),
+    };
+    words.get(text).replace("{size}", &told_file_size(size))
+}
+
+fn briefly(trouble: FilesTrouble) -> Text {
     match trouble {
         FilesTrouble::Offline => Text::FileOffline,
         FilesTrouble::ReadOnly => Text::FileReadOnly,
@@ -42,8 +54,10 @@ pub fn why(trouble: FilesTrouble) -> Text {
         FilesTrouble::DiskFull => Text::FileDiskFull,
         FilesTrouble::InUse => Text::FileInUse,
         FilesTrouble::NotText => Text::FileNotText,
-        FilesTrouble::TextTooLarge | FilesTrouble::HostTakesLess => Text::FileHostTakesLess,
-        FilesTrouble::TooLarge => Text::FileTooLarge,
+        FilesTrouble::TextTooLarge { .. } | FilesTrouble::HostTakesLess { .. } => {
+            Text::FileHostTakesLess
+        }
+        FilesTrouble::TooLarge { .. } => Text::FileTooLarge,
         FilesTrouble::Changed => Text::FileChangedMeanwhile,
         FilesTrouble::NotCounted => Text::FileNotCounted,
         FilesTrouble::Interrupted => Text::FileInterrupted,

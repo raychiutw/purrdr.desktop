@@ -310,7 +310,7 @@ pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingA
 pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;
 pub use tools_here::{FirstStep, ToolHere, ToolsHere};
-pub use tools_upkeep::{LinkCommand, PairingCommands, ToolOnHost, ToolStanding, ToolsUpkeep};
+pub use tools_upkeep::{PairingCommands, ToolOnHost, ToolStanding, ToolsUpkeep};
 pub use traffic::{
     DayTraffic, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod, told_bytes, told_date,
 };

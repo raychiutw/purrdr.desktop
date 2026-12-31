@@ -136,7 +136,7 @@ fn what_the_host_says_no_to_is_told_apart() {
         ("missing", FileTrouble::Missing),
         ("not_regular_file", FileTrouble::NotAFile),
         ("denied", FileTrouble::NotAllowed),
-        ("too_large", FileTrouble::TooLarge),
+        ("too_large", FileTrouble::TooLarge { size: None }),
         ("unreadable", FileTrouble::Unreadable),
     ] {
         let path = format!("/work/{status}.png");
@@ -150,6 +150,16 @@ fn what_the_host_says_no_to_is_told_apart() {
         stage(&running, "/work/missing.png"),
         FileStage::Shown(_)
     ));
+}
+
+#[test]
+fn a_file_the_host_does_not_send_tells_its_size() {
+    let (mut running, host) = with_files();
+    host.files().is_too_large("/work/film.png", 41_943_040);
+    act(&mut running, "/work/film.png", FileAct::Show);
+    let size = Some(41_943_040);
+    let too_large = FileStage::Failed(FileTrouble::TooLarge { size });
+    assert_eq!(*stage(&running, "/work/film.png"), too_large);
 }
 
 #[test]

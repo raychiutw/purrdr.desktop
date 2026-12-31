@@ -116,6 +116,7 @@ pub struct ProjectWorkspaceChoice {
 pub struct BotChoice {
     pub id: BotId,
     pub name: String,
+    pub project: Option<String>,
     pub agent: Option<String>,
     pub is_chosen: bool,
 }
@@ -1656,6 +1657,7 @@ impl Form {
         let bots = bots.map(|bot| BotChoice {
             id: bot.id.clone(),
             name: bot.name.clone(),
+            project: bot.project.clone(),
             agent: bot.agent.as_ref().map(|agent| self.name_of(agent)),
             is_chosen: self.members.contains(&bot.id),
         });

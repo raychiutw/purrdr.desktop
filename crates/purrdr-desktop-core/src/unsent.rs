@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::counterpart::Counterpart;
 use crate::offline_files::LastSaid;
+use crate::outbox::Seen;
+use crate::relay_access::PairingMark;
 use crate::{ChatKey, NotSent, private_files};
 
 const FILE: &str = "messages.json";
@@ -33,6 +35,23 @@ pub(crate) struct Unsent {
     #[serde(default)]
     pub to_group: bool,
     pub left: Left,
+    #[serde(default = "in_line_by_default")]
+    pub is_in_line: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<Arc<str>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Sent>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Sent {
+    pub message: String,
+    pub pairing: Option<PairingMark>,
+    pub seen: Seen,
+}
+
+fn in_line_by_default() -> bool {
+    true
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

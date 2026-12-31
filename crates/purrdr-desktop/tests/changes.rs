@@ -296,6 +296,56 @@ fn a_panel_opened_again_shows_the_open_file_wherever_it_is_now(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn changes_the_host_could_not_read_do_not_blame_git(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.changes().are("csv-dates", []);
+    host.refuses("git.status", "internal_error");
+    screen.choose("Reload Changes");
+    screen.settle();
+    let read = screen.read_by_screen_reader(main);
+    let told = "The host couldn’t read them. Try again later.";
+    assert!(read.iter().any(|text| text.contains(told)), "{read:?}");
+}
+
+#[gpui_kit::test]
+fn a_file_too_large_to_compare_tells_what_the_host_counted(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    for (lines, size, told) in [
+        (
+            Some((52_310, 8)),
+            None,
+            "Lines added: 52310. Lines removed: 8. That’s too much to show here. Look at it on the host.",
+        ),
+        (
+            None,
+            Some(9_437_184),
+            "This file is 9.4 MB. The host didn’t count the changed lines. Look at it on the host.",
+        ),
+        (
+            None,
+            None,
+            "There’s too much to show here. Look at it on the host.",
+        ),
+    ] {
+        let host = screen.computer.host.clone();
+        let large = FakeFile::too_large("Sources/large.csv", lines, size);
+        host.changes().are("csv-dates", [large]);
+        screen.choose("Reload Changes");
+        screen.settle();
+        let read = screen.read_by_screen_reader(main);
+        let row = read.iter().find(|text| text.starts_with("large.csv, "));
+        let row = row.unwrap_or_else(|| panic!("{read:?}")).clone();
+        assert_eq!(row.ends_with("+52310 −8"), lines.is_some(), "{row}");
+        screen.click_label(main, &row);
+        assert!(screen.shows(main, told), "{told}");
+        screen.press("escape");
+    }
+}
+
+#[gpui_kit::test]
 fn nothing_in_the_menus_changes_the_repository(cx: &mut TestAppContext) {
     let mut screen = with_panel(System::Mac, cx);
     for there in ["Reload Changes", "Next File", "Previous File"] {

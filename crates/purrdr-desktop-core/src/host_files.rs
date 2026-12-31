@@ -38,7 +38,7 @@ pub enum FileTrouble {
     Missing,
     NotAFile,
     NotAllowed,
-    TooLarge,
+    TooLarge { size: Option<u64> },
     Changed,
     HostTooOld,
     LostConnection,
@@ -54,7 +54,11 @@ impl FileTrouble {
     pub fn stays(self) -> bool {
         matches!(
             self,
-            Self::Missing | Self::NotAFile | Self::NotAllowed | Self::TooLarge | Self::HostTooOld
+            Self::Missing
+                | Self::NotAFile
+                | Self::NotAllowed
+                | Self::TooLarge { .. }
+                | Self::HostTooOld
         )
     }
 }
@@ -336,7 +340,7 @@ impl From<Error> for FileTrouble {
             Error::FileNotFound => Self::Missing,
             Error::NotAFile => Self::NotAFile,
             Error::FileNotAllowed => Self::NotAllowed,
-            Error::FileTooLarge { .. } => Self::TooLarge,
+            Error::FileTooLarge { size } => Self::TooLarge { size },
             Error::FileChanged => Self::Changed,
             Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
                 Self::HostTooOld

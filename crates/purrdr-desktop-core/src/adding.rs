@@ -1010,6 +1010,7 @@ impl From<Cause> for PairingFailure {
             | Cause::Refused(_)
             | Cause::NotPaired(NotPaired::NotALink)
             | Cause::OutcomeUnknown
+            | Cause::MessageExpired
             | Cause::Unknown => Self::Unknown,
         }
     }

@@ -161,6 +161,30 @@ fn a_file_that_is_not_text_can_only_be_downloaded(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_text_too_large_to_edit_tells_its_size_when_the_host_does(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["large.log", "older.log"], cx);
+    let host = screen.computer.host.clone();
+    let there_is = host.managed_files();
+    there_is.is_too_large(&there("large.log"), 3_145_728);
+    there_is.refuses(&there("older.log"), "files_too_large");
+    for (name, told) in [
+        (
+            "large.log",
+            "This file is 3.1 MB. Files over 1 MB can only be downloaded.",
+        ),
+        (
+            "older.log",
+            "This file is over 1 MB, so you can only download it.",
+        ),
+    ] {
+        let known = screen.cx.windows();
+        screen.double_click(files, there(name));
+        let editor = screen.opened_since(&known).expect("編輯視窗");
+        assert!(screen.shows(editor, told), "{told}");
+    }
+}
+
+#[gpui_kit::test]
 fn quitting_with_changes_asks_first(cx: &mut TestAppContext) {
     let (mut screen, editor) = editing(System::Mac, "one\n", cx);
     let main = screen.main;

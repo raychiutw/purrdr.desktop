@@ -398,6 +398,24 @@ fn an_upload_that_was_refused_says_why(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_upload_to_a_busy_host_says_so_and_can_be_tried_again(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.refuses("file.upload.start", "internal_error");
+    choose(&mut screen, [files.notes()]);
+    wait_for(&mut screen, "notes.txt, 5 bytes");
+    screen.click(main, "send");
+    let told = "The host is busy. Wait a moment, then try again. Your message wasn’t sent, and your attachments are still here.";
+    assert!(screen.shows(main, told));
+    host.accepts("file.upload.start");
+    screen.click_label(main, "Try Again");
+    screen.settle();
+    assert!(!screen.shows(main, told));
+    assert_eq!(host.uploads().len(), 1);
+}
+
+#[gpui_kit::test]
 fn the_button_that_removes_an_attachment_is_large_enough_to_hit(cx: &mut TestAppContext) {
     let (mut screen, files) = (talking(cx), Files::new());
     let main = screen.main;

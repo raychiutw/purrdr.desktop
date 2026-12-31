@@ -250,6 +250,7 @@ fn cannot_keep_up(cause: Cause) -> bool {
         | Cause::Refused(_)
         | Cause::NotPaired(_)
         | Cause::OutcomeUnknown
+        | Cause::MessageExpired
         | Cause::Unknown => false,
     }
 }
@@ -318,6 +319,7 @@ impl From<Cause> for TerminalEnd {
                 | Refusal::NotNow,
             )
             | Cause::NotPaired(_)
+            | Cause::MessageExpired
             | Cause::Unknown => Self::NotOpened(cause.into()),
         }
     }

@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::TestAppContext;
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
-use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, git_refused};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, git_not_installed, git_refused};
 use support::{Notices, Screen, add_host, type_text};
 
 const REFUNDS: &str = "Refund retries, Idle, Studio Mac";
@@ -144,6 +144,22 @@ fn a_folder_outside_git_is_said_after_asking(cx: &mut TestAppContext) {
     screen.press("enter");
     screen.settle();
     assert!(!screen.has(main, NAME));
+}
+
+#[gpui_kit::test]
+fn a_host_without_git_says_so(cx: &mut TestAppContext) {
+    let mut screen = with_chats_on(System::Mac, |_| {}, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.refuses_to("worktree.create", Some(git_not_installed()));
+    pick(&mut screen, REFUNDS);
+    type_text(&mut screen, "tidy");
+    screen.click(main, CREATE);
+    screen.settle();
+    let told = "Git isn’t installed on this host. Install it there, then try again.";
+    assert!(shows(&mut screen, told));
+    assert!(!shows(&mut screen, "The host gave this reason:"));
+    assert_eq!(screen.find(main, NAME).value(), Some("tidy"));
 }
 
 #[gpui_kit::test]

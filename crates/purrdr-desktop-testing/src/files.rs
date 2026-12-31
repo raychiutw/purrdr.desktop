@@ -18,7 +18,7 @@ struct Records {
 
 enum Kept {
     File { content: Vec<u8>, version: u64 },
-    Refused(&'static str),
+    Refused(&'static str, Option<u64>),
 }
 
 impl FakeFiles {
@@ -34,7 +34,12 @@ impl FakeFiles {
     }
 
     pub fn says(&self, path: &str, status: &'static str) {
-        let refused = Kept::Refused(status);
+        let refused = Kept::Refused(status, None);
+        self.records().kept.insert(path.into(), refused);
+    }
+
+    pub fn is_too_large(&self, path: &str, size: u64) {
+        let refused = Kept::Refused("too_large", Some(size));
         self.records().kept.insert(path.into(), refused);
     }
 
@@ -86,7 +91,13 @@ impl Records {
                 "type": "file.stat.result", "status": "file",
                 "size": content.len(), "version": version.to_string(),
             }),
-            Some(Kept::Refused(status)) => json!({"type": "file.stat.result", "status": status}),
+            Some(Kept::Refused(status, size)) => {
+                let mut refused = json!({"type": "file.stat.result", "status": status});
+                if let Some(size) = size {
+                    refused["size"] = (*size).into();
+                }
+                refused
+            }
             None => json!({"type": "file.stat.result", "status": "missing"}),
         }
     }

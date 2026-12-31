@@ -210,7 +210,7 @@ fn not_finished(host: &HostId, failed: &[&Transfer], words: &Words, cx: &App) ->
             TransferStatus::Failed(trouble) => trouble,
             _ => FilesTrouble::Failed,
         };
-        let (name, why) = (shown_name(kept, words), words.get(why(trouble)));
+        let (name, why) = (shown_name(kept, words), why(trouble, words));
         labelled(
             ("failed-transfer", place),
             Role::ListItem,
@@ -232,7 +232,7 @@ fn not_finished(host: &HostId, failed: &[&Transfer], words: &Words, cx: &App) ->
     let was_cut_off = failed.iter().any(|kept| {
         let stopped = [FilesTrouble::Offline, FilesTrouble::Interrupted];
         kept.is_upload
-            && !kept.is_folder
+            && (!kept.is_folder || kept.arrives_whole)
             && matches!(kept.status, TransferStatus::Failed(why) if stopped.contains(&why))
     });
     let left = if failed.iter().any(|kept| kept.may_leave_a_part()) {
@@ -311,8 +311,7 @@ fn finished(host: &HostId, done: &[&Transfer], words: &Words, cx: &App) -> Div {
             _ => &[],
         };
         let missing = missing.iter();
-        let missing =
-            missing.map(|item| format!("{} · {}", item.name, words.get(why(item.trouble))));
+        let missing = missing.map(|item| format!("{} · {}", item.name, why(item.trouble, words)));
         let left_out: Vec<_> = left_out.into_iter().chain(missing).collect();
         let told = told_file_size(kept.total);
         let label: Vec<_> = [name.clone(), how.to_owned()]

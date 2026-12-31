@@ -103,7 +103,10 @@ impl From<Error> for WhyNotSwitched {
                 Cause::HostBusy => Self::HostBusy,
                 Cause::Herdr(_) => Self::Herdr,
                 Cause::Line(_) | Cause::DifferentHost => Self::NotSent,
-                Cause::Refused(_) | Cause::NotPaired(_) | Cause::Unknown => Self::NotConfirmed,
+                Cause::Refused(_)
+                | Cause::NotPaired(_)
+                | Cause::MessageExpired
+                | Cause::Unknown => Self::NotConfirmed,
             },
         }
     }

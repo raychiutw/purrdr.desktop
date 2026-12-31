@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use purrdr_relay_client::{Ade, AdeState, Connection, Error, HostOs, SourceId};
+use purrdr_relay_client::{Ade, AdeState, Connection, Error, SourceId};
 
 use crate::elsewhere::HERDR_NAME;
 use crate::herdr_upkeep::{HerdrOnHost, HerdrStanding};
@@ -8,7 +8,6 @@ use crate::upkeep::{HostPart, Reading, UpkeepTrouble};
 
 const ON_ITS_PAGE: Duration = Duration::from_secs(5);
 const IN_THE_LIST: Duration = Duration::from_secs(15);
-const MAKE_A_LINK: &str = "pair --mobile --address 127.0.0.1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolStanding {
@@ -41,58 +40,33 @@ pub struct ToolOnHost {
     pub name: String,
     pub standing: ToolStanding,
     pub version: Option<String>,
+    pub pairing_commands: Option<PairingCommands>,
     state: AdeState,
-    host_os: Option<HostOs>,
 }
 
 impl ToolOnHost {
-    pub(crate) fn new(ade: Ade, host_os: Option<HostOs>) -> Self {
+    pub(crate) fn new(ade: Ade) -> Self {
         Self {
             id: ade.id,
             name: ade.name,
             standing: ade.state.into(),
             version: ade.version,
+            pairing_commands: ade.pairing_commands.map(|given| PairingCommands {
+                make_a_link: given.create_link,
+                hand_over: given.connect,
+            }),
             state: ade.state,
-            host_os,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PairingCommands {
-    pub make_a_link: LinkCommand,
+    pub make_a_link: String,
     pub hand_over: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LinkCommand {
-    ForThisHost(String),
-    BySystem {
-        on_mac_and_windows: String,
-        on_linux: String,
-    },
-}
-
 impl ToolOnHost {
-    pub fn pairing_commands(&self) -> PairingCommands {
-        let id = self.id.as_str();
-        let on_mac_and_windows = format!("{id} {MAKE_A_LINK}");
-        let on_linux = format!("{id}-ide {MAKE_A_LINK}");
-        PairingCommands {
-            make_a_link: match self.host_os {
-                Some(HostOs::MacOs | HostOs::Windows) => {
-                    LinkCommand::ForThisHost(on_mac_and_windows)
-                }
-                Some(HostOs::Linux) => LinkCommand::ForThisHost(on_linux),
-                _ => LinkCommand::BySystem {
-                    on_mac_and_windows,
-                    on_linux,
-                },
-            },
-            hand_over: format!("purrdr {id} connect"),
-        }
-    }
-
     pub fn is_herdr(&self) -> bool {
         self.id.as_str() == HERDR_NAME
     }
@@ -107,9 +81,7 @@ pub struct ToolsUpkeep {
 
 pub(crate) async fn read(connection: &Connection) -> Result<Vec<ToolOnHost>, Error> {
     let ades = connection.ades().await?;
-    let host_os = connection.host_os();
-    let tools = ades.into_iter().map(|ade| ToolOnHost::new(ade, host_os));
-    Ok(tools.collect())
+    Ok(ades.into_iter().map(ToolOnHost::new).collect())
 }
 
 impl ToolsUpkeep {
@@ -136,9 +108,7 @@ impl ToolsUpkeep {
     pub fn shows_pairing(&self, tool: &ToolOnHost) -> bool {
         match tool.standing {
             ToolStanding::NotPaired => true,
-            ToolStanding::Ready | ToolStanding::NeedsPairingAgain => {
-                self.pairs_again.as_ref() == Some(&tool.id)
-            }
+            ToolStanding::NeedsPairingAgain => self.pairs_again.as_ref() == Some(&tool.id),
             _ => false,
         }
     }

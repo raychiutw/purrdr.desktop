@@ -222,11 +222,16 @@ fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
     let FileStage::Failed(trouble) = &known.stage else {
         return None;
     };
+    if let FileTrouble::TooLarge { size: Some(size) } = trouble {
+        let told = words.get(Text::TooLargeToDownloadAt);
+        let told = told.replace("{size}", &told_file_size(*size));
+        return Some(told.replace("{limit}", &told_file_size(LARGEST_FILE)));
+    }
     let text = match trouble {
         FileTrouble::Missing => Text::FileIsGone,
         FileTrouble::NotAFile => Text::NotAFile,
         FileTrouble::NotAllowed => Text::FileNotAllowed,
-        FileTrouble::TooLarge => Text::TooLargeToDownload,
+        FileTrouble::TooLarge { .. } => Text::TooLargeToDownload,
         FileTrouble::Changed => Text::FileJustChanged,
         FileTrouble::HostTooOld => {
             on_this_system(Text::UpdateToOpenFiles, Text::UpdateToOpenFilesOffMac, cx)
@@ -240,7 +245,7 @@ fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
         FileTrouble::NotSaved => Text::NotSavedHere,
     };
     let size = match trouble {
-        FileTrouble::TooLarge => LARGEST_FILE,
+        FileTrouble::TooLarge { .. } => LARGEST_FILE,
         _ => known.size.unwrap_or_default(),
     };
     Some(words.get(text).replace("{size}", &told_file_size(size)))

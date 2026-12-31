@@ -77,7 +77,7 @@ fn allowed(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
             .when(trouble.is_none() && host.is_reached, |shown| {
                 shown.child(reading(words, cx))
             })
-            .children(trouble.map(|trouble| small_trouble(words.get(why(trouble)), cx)));
+            .children(trouble.map(|trouble| small_trouble(&why(trouble, words), cx)));
     }
     let mono = cx.theme().mono_font_family.clone();
     let folders = allowed.folders.iter().map(|folder| {

@@ -391,16 +391,12 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 icon: IconName::TriangleAlert.into(),
                 color: danger,
                 title: words.about(Text::FileNotSaved, &shown.name),
-                told: Some(
-                    words
-                        .get(match trouble {
-                            FilesTrouble::Interrupted | FilesTrouble::Failed => {
-                                Text::FileNotSavedTold
-                            }
-                            trouble => why(trouble),
-                        })
-                        .to_owned(),
-                ),
+                told: Some(match trouble {
+                    FilesTrouble::Interrupted | FilesTrouble::Failed => {
+                        words.get(Text::FileNotSavedTold).to_owned()
+                    }
+                    trouble => why(trouble, words),
+                }),
                 is_trouble: true,
                 button: Some(again(Text::TryAgain)),
             },
@@ -440,7 +436,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 icon: IconName::TriangleAlert.into(),
                 color: danger,
                 title: words.get(Text::CouldNotRead).to_owned(),
-                told: Some(words.get(why(trouble)).to_owned()),
+                told: Some(why(trouble, words)),
                 is_trouble: true,
                 button: None,
             },
@@ -488,17 +484,22 @@ fn instead(shown: &TextEditor, words: &Words, cx: &App) -> Div {
     };
     let only_downloads = matches!(
         trouble,
-        FilesTrouble::TextTooLarge | FilesTrouble::TooLarge | FilesTrouble::NotText
+        FilesTrouble::TextTooLarge { .. } | FilesTrouble::TooLarge { .. } | FilesTrouble::NotText
     );
     let title = match trouble {
         FilesTrouble::Gone => words.about(Text::FileGoneWhileEditing, &shown.name),
         _ => words.about(Text::CannotEdit, &shown.name),
     };
     let told = match trouble {
-        FilesTrouble::TextTooLarge | FilesTrouble::TooLarge => Some(Text::TooLargeToEdit),
-        FilesTrouble::NotText => Some(Text::NotTextToEdit),
+        FilesTrouble::TextTooLarge { size } | FilesTrouble::TooLarge { size } => Some(match size {
+            Some(size) => words
+                .get(Text::TooLargeToEditAt)
+                .replace("{size}", &told_file_size(size)),
+            None => words.get(Text::TooLargeToEdit).to_owned(),
+        }),
+        FilesTrouble::NotText => Some(words.get(Text::NotTextToEdit).to_owned()),
         FilesTrouble::Gone => None,
-        trouble => Some(why(trouble)),
+        trouble => Some(why(trouble, words)),
     };
     let next = if only_downloads {
         let (host, path) = (shown.host.clone(), shown.path.clone());
@@ -531,7 +532,7 @@ fn instead(shown: &TextEditor, words: &Words, cx: &App) -> Div {
                     .text_color(cx.theme().muted_foreground),
             )
             .child(heading(&title, layout::BODY_TEXT))
-            .children(told.map(|told| note(words.get(told), cx)))
+            .children(told.map(|told| note(&told, cx)))
             .children(next),
     )
 }
@@ -691,7 +692,7 @@ impl Render for SaveAsForm {
         let saving = saving.and_then(|editor| editor.saving_as.clone());
         let is_under_way = saving.as_ref().is_some_and(|saving| saving.is_under_way);
         let trouble = saving.and_then(|saving| saving.trouble);
-        let trouble = trouble.map(|trouble| small_trouble(words.get(why(trouble)), cx));
+        let trouble = trouble.map(|trouble| small_trouble(&why(trouble, &words), cx));
         let is_blank = self.name.read(cx).value().trim().is_empty();
         let id = self.id;
         v_flex()

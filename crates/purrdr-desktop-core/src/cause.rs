@@ -12,6 +12,7 @@ pub(crate) enum Cause {
     Refused(Refusal),
     NotPaired(NotPaired),
     OutcomeUnknown,
+    MessageExpired,
     Unknown,
 }
 
@@ -113,6 +114,7 @@ impl From<Error> for Cause {
             Error::NoApprover => Self::NotPaired(NotPaired::NoApprover),
             Error::AddressNotPublished => Self::NotPaired(NotPaired::AddressNotListed),
             Error::OutcomeUnknown => Self::OutcomeUnknown,
+            Error::MessageExpired => Self::MessageExpired,
             _ => Self::Unknown,
         }
     }

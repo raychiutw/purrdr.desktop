@@ -423,6 +423,29 @@ fn members_are_chosen_with_check_boxes(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn bots_with_the_same_name_are_told_apart_by_their_project(cx: &mut TestAppContext) {
+    let computer = with(
+        [FakeTool::HERDR, FakeTool::new("nestor", "Nestor")],
+        Herdr::Running,
+        SOURCES[0],
+    );
+    computer.host.lists_bots(json!([
+        {"id": "b1", "name": "Reviewer", "agent": "claude", "project": "payments"},
+        {"id": "b2", "name": "Reviewer", "agent": "claude"},
+        {"id": "b3", "name": "Reviewer", "project": "docs"},
+    ]));
+    let mut screen = on(computer, System::Mac, cx);
+    let main = screen.main;
+    click(&mut screen, PLUS);
+    screen.pick(main, "New Bot Group…");
+    screen.settle();
+    let read = screen.read_by_screen_reader(main);
+    let told = |wanted: &str| read.iter().any(|text| text == wanted);
+    assert!(told("payments · Claude Code"), "{read:?}");
+    assert!(told("Claude Code") && told("docs"), "{read:?}");
+}
+
+#[gpui_kit::test]
 fn a_group_without_bots_starts_with_a_bot(cx: &mut TestAppContext) {
     let source = SOURCES[0];
     let mut screen = beside_herdr(source, System::Mac, cx);

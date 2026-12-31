@@ -20,6 +20,7 @@ pub struct FakeFile {
     renamed_from: Option<String>,
     diff: Result<String, &'static str>,
     only_alone: bool,
+    measured: Value,
 }
 
 impl FakeFile {
@@ -30,6 +31,7 @@ impl FakeFile {
             renamed_from: None,
             diff: Ok(diff.into()),
             only_alone: false,
+            measured: json!({}),
         }
     }
 
@@ -37,6 +39,24 @@ impl FakeFile {
         Self {
             diff: Err(why),
             ..Self::new(change, path, "")
+        }
+    }
+
+    pub fn too_large(path: &str, lines: Option<(u64, u64)>, size: Option<u64>) -> Self {
+        let mut measured = json!({});
+        match lines {
+            Some((added, removed)) => {
+                measured["added_lines"] = added.into();
+                measured["removed_lines"] = removed.into();
+            }
+            None => measured["lines_unknown"] = true.into(),
+        }
+        if let Some(size) = size {
+            measured["size"] = size.into();
+        }
+        Self {
+            measured,
+            ..Self::omitted("modified", path, "too_large")
         }
     }
 
@@ -53,7 +73,9 @@ impl FakeFile {
     }
 
     fn listed(&self) -> Value {
-        let mut listed = json!({"path": self.path, "change": self.change});
+        let mut listed = self.measured.clone();
+        listed["path"] = self.path.as_str().into();
+        listed["change"] = self.change.into();
         if let Some(from) = &self.renamed_from {
             listed["renamed_from"] = from.as_str().into();
         }

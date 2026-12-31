@@ -20,6 +20,7 @@ use crate::conversation::Change;
 use crate::elsewhere::{ChatAbilities, OtherChat, OtherChats, Said};
 use crate::hosts::Reload;
 use crate::notes::NoteRights;
+use crate::relay_access::PairingMark;
 use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
@@ -100,6 +101,7 @@ struct Watching {
     _stops_when_dropped: Hold,
     asks: UnboundedSender<ToRead>,
     read_only: bool,
+    pairing: Option<PairingMark>,
     link: Link,
 }
 
@@ -580,6 +582,7 @@ impl Hosts {
                 connection,
                 greeting,
                 service,
+                pairing,
             } => {
                 let is_unconfirmed =
                     host.backup.is_instead() && host.service.is_some() && service.is_none();
@@ -595,6 +598,7 @@ impl Hosts {
                     host.abilities = Some(greeting.abilities);
                     host.read_only = greeting.read_only;
                     watching.read_only = greeting.read_only;
+                    watching.pairing = pairing;
                     watching.link = Link::Listing(connection, watching.link.waiting());
                     host.others.is_on_a_new_line();
                     Some(Happened::Connected)
@@ -1007,6 +1011,10 @@ impl Hosts {
         }
     }
 
+    pub fn pairing(&self, host: &HostId) -> Option<&PairingMark> {
+        self.host(host)?.watching()?.pairing.as_ref()
+    }
+
     pub fn is_over_relay(&self, host: &HostId) -> bool {
         let method = self.host(host).map(Kept::method_in_use);
         method.is_some_and(|method| method.kind == ConnectionKind::Relay)
@@ -1134,6 +1142,7 @@ impl Hosts {
             _stops_when_dropped: hold,
             asks,
             read_only: false,
+            pairing: None,
             link: Link::Waiting(waiting),
         };
         (watching, work)
@@ -1509,6 +1518,7 @@ mod tests {
                     abilities: Abilities::default(),
                 },
                 service: service.map(|service| HostServiceId::new(service.into())),
+                pairing: None,
             };
             assert!(hosts.heard(&id, 1, (Instant::now(), None), news).is_some());
             hosts.shown()[0].service.clone()

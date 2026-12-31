@@ -834,7 +834,7 @@ fn status(view: &View, shown: &FilesWindow, words: &Words, cx: &App) -> Div {
             ),
             true,
         ),
-        Some(trouble) => (words.get(why(trouble)).to_owned(), true),
+        Some(trouble) => (why(trouble, words), true),
         None => {
             let help = on_this_system(Text::RenamingHelp, Text::RenamingHelpOffMac, cx);
             (words.get(help).to_owned(), false)
@@ -1010,7 +1010,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             "files-trouble",
             Icon::new(IconName::TriangleAlert).text_color(cx.theme().danger),
             words.get(Text::CannotShowFolder).to_owned(),
-            Some(words.get(why(trouble)).to_owned()),
+            Some(why(trouble, words)),
             vec![again],
             cx,
         )
@@ -1120,14 +1120,14 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
             ));
         }
         let told = match trouble {
-            FilesTrouble::AccessDenied => words.get(Text::FolderNotPermitted),
-            FilesTrouble::Gone => words.get(Text::FolderNotThere),
-            trouble => words.get(why(trouble)),
+            FilesTrouble::AccessDenied => words.get(Text::FolderNotPermitted).to_owned(),
+            FilesTrouble::Gone => words.get(Text::FolderNotThere).to_owned(),
+            trouble => why(trouble, words),
         };
         return Some(instead(
             Icon::new(IconName::TriangleAlert),
             words.get(Text::CannotShowFolder).to_owned(),
-            Some(told.to_owned()),
+            Some(told),
             Some(reload),
             cx,
         ));

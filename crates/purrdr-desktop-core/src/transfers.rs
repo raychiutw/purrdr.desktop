@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    Connection, RelayQuota, SameName, SameNameOutcome, SkipReason, Skipped, TransferProgress,
+    Capability, Connection, RelayQuota, SameName, SameNameOutcome, SkipReason, Skipped,
+    TransferProgress,
 };
 use tokio::time::Instant;
 
@@ -28,6 +29,7 @@ pub struct Transfer {
     pub name: String,
     pub is_upload: bool,
     pub is_folder: bool,
+    pub arrives_whole: bool,
     pub is_to_open: bool,
     pub done: u64,
     pub total: u64,
@@ -79,7 +81,7 @@ impl Transfer {
             TransferStatus::Failed(_) => self.done > 0,
             _ => false,
         };
-        self.is_upload && self.is_folder && was_cut_off
+        self.is_upload && self.is_folder && !self.arrives_whole && was_cut_off
     }
 }
 
@@ -247,6 +249,7 @@ impl Transfers {
                     name: to_start.name,
                     is_upload: matches!(to_start.task, Task::Upload { .. }),
                     is_folder: to_start.is_folder,
+                    arrives_whole: false,
                     is_to_open: to_start.opens.is_some(),
                     done: 0,
                     total: to_start.size,
@@ -281,6 +284,9 @@ impl Transfers {
             };
             let kept = &mut self.kept[place];
             let hold = Hold::new();
+            kept.shown.arrives_whole = kept.shown.is_upload
+                && kept.shown.is_folder
+                && connection.supports(Capability::WholeFolderUploads);
             let to_transfer = ToTransfer {
                 id: kept.shown.id,
                 connection,

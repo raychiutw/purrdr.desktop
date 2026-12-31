@@ -548,6 +548,7 @@ impl Requests {
                     | Refusal::SourceUnavailable,
                 )
                 | Cause::NotPaired(_)
+                | Cause::MessageExpired
                 | Cause::Unknown,
             ) => return self.reopen(index, None, Some(Problem::NotSent)),
         };

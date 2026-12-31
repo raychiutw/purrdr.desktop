@@ -692,6 +692,12 @@ pub fn git_refused(why: &str) -> Value {
     })
 }
 
+pub fn git_not_installed() -> Value {
+    let mut refusal = git_refused("failed to run git: No such file or directory");
+    refusal["reason"] = "git_not_installed".into();
+    refusal
+}
+
 pub fn may_have_reached_herdr() -> Value {
     json!({
         "type": "error", "code": "herdr_error", "herdr_code": "timeout", "message": "?",

@@ -20,6 +20,7 @@ use crate::cause::{Cause, HerdrTrouble, LineTrouble};
 use crate::connections::SignInKey;
 use crate::conversation::Change;
 use crate::editing::{Sameness, has_moved};
+use crate::relay_access::PairingMark;
 use crate::requests::Abilities;
 use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
@@ -38,6 +39,7 @@ pub(crate) enum News {
         connection: Weak<Connection>,
         greeting: Greeting,
         service: Option<HostServiceId>,
+        pairing: Option<PairingMark>,
     },
     GreetedAgain(Greeting, bool),
     Standing(Standing),
@@ -206,6 +208,7 @@ impl Reach {
                         connection: Arc::downgrade(&connection),
                         greeting: Greeting::of(&connection),
                         service: connection.host_id().map(HostServiceId::new),
+                        pairing: PairingMark::of(&credentials),
                     });
                     let ended = follow(&connection, &mut desk, &teller).await;
                     desk.withdraw(&teller, |_| true);
@@ -740,6 +743,7 @@ fn may_ask_again(cause: Cause) -> bool {
         | Cause::Refused(_)
         | Cause::NotPaired(_)
         | Cause::OutcomeUnknown
+        | Cause::MessageExpired
         | Cause::Unknown => true,
     }
 }
@@ -784,6 +788,7 @@ impl From<Cause> for HostTrouble {
             | Cause::Refused(_)
             | Cause::NotPaired(_)
             | Cause::OutcomeUnknown
+            | Cause::MessageExpired
             | Cause::Unknown => Self::Unknown,
         }
     }

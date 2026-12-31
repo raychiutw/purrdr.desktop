@@ -213,6 +213,17 @@ fn a_file_that_cannot_be_opened_says_why(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_file_too_large_to_download_tells_its_size(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
+    let host = screen.computer.host.clone();
+    let main = screen.main;
+    host.files().is_too_large("/work/report.pdf", 41_943_040);
+    screen.click_label(main, "Open report.pdf");
+    let told = "report.pdf, This file is 42 MB, too large to download here (over 26 MB).";
+    assert!(shows(&mut screen, told));
+}
+
+#[gpui_kit::test]
 fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.is_version("0.3.0");

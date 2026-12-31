@@ -84,7 +84,10 @@ pub enum Diff {
     Rows(Arc<[DiffRow]>),
     Unchanged,
     Binary,
-    TooLarge,
+    TooLarge {
+        lines: Option<LineCount>,
+        size: Option<u64>,
+    },
     Withheld,
     Unreadable,
     Gone,
@@ -175,7 +178,13 @@ impl Diff {
             }
             Content::Hunks(hunks) => Self::Rows(hunks.into_iter().flat_map(rows).collect()),
             Content::Binary => Self::Binary,
-            Content::TooLarge { .. } => Self::TooLarge,
+            Content::TooLarge { lines, size } => Self::TooLarge {
+                lines: lines.map(|lines| LineCount {
+                    added: usize::try_from(lines.added).unwrap_or(usize::MAX),
+                    deleted: usize::try_from(lines.removed).unwrap_or(usize::MAX),
+                }),
+                size,
+            },
             Content::Withheld => Self::Withheld,
             _ => Self::Unreadable,
         }
@@ -189,6 +198,9 @@ impl Diff {
     }
 
     fn count(&self) -> Option<LineCount> {
+        if let Self::TooLarge { lines, .. } = self {
+            return *lines;
+        }
         let counts = |kind| {
             let rows = self.rows().iter();
             rows.filter(|row| matches!(row, DiffRow::Line(line) if line.kind == kind))

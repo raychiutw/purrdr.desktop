@@ -267,6 +267,68 @@ fn an_unknown_outcome_leaves_the_choice_to_me(cx: &mut TestAppContext) {
     assert!(!shows(&mut screen, "You: Maybe"));
 }
 
+fn uncertain_after_reopening<'a>(
+    forget: impl Fn(&mut serde_json::Value),
+    cx: &'a mut TestAppContext,
+) -> (Screen<'a>, FakeHost) {
+    let (mut screen, host) = talking(cx);
+    screen.computer.wait(Duration::from_secs(6));
+    host.agent().refuses("request_interrupted", None);
+    type_text(&mut screen, "Maybe");
+    screen.press("enter");
+    host.agent().accepts();
+    let main = screen.main;
+    screen.close(main);
+    let Screen { cx, computer, .. } = screen;
+    let file = computer.local_folder().join("unsent").join("messages.json");
+    let kept = std::fs::read(&file).expect("保存的訊息");
+    let mut kept = serde_json::from_slice(&kept).expect("JSON");
+    forget(&mut kept);
+    std::fs::write(file, kept.to_string()).expect("改寫");
+    let mut screen = Screen::open_on(computer, cx);
+    screen.resize(1080.);
+    screen.computer.finish_retries();
+    screen.settle();
+    if !shows(&mut screen, "You: Maybe") {
+        open(&mut screen, REFUNDS);
+    }
+    (screen, host)
+}
+
+const NOT_CHECKED: &str = "This may have arrived, but that can no longer be checked. Look at the conversation before sending it again.";
+
+#[gpui_kit::test]
+fn a_message_that_cannot_be_checked_is_only_sent_as_a_new_one(cx: &mut TestAppContext) {
+    let forget = |kept: &mut serde_json::Value| {
+        kept[0].as_object_mut().expect("訊息").remove("sent");
+    };
+    let (mut screen, host) = uncertain_after_reopening(forget, cx);
+    assert!(shows(&mut screen, NOT_CHECKED));
+    assert!(!shows(&mut screen, "Send Again"));
+    assert!(shows(&mut screen, "Hide"));
+    let asked = host.agent().times_asked();
+    screen.computer.wait(Duration::from_secs(600));
+    screen.settle();
+    assert_eq!(host.agent().times_asked(), asked);
+    click(&mut screen, "Send as New Message");
+    assert_eq!(host.agent().prompts(), ["Maybe"]);
+    assert!(shows(&mut screen, "Delivered"));
+}
+
+#[gpui_kit::test]
+fn a_message_whose_files_are_gone_goes_back_to_the_message_box(cx: &mut TestAppContext) {
+    let forget = |kept: &mut serde_json::Value| {
+        kept[0].as_object_mut().expect("訊息").remove("sent");
+        kept[0]["files"] = serde_json::json!(["notes.txt"]);
+    };
+    let (mut screen, _) = uncertain_after_reopening(forget, cx);
+    let gone = "The attachments weren’t kept. Put the message back, then add them again.";
+    assert!(shows(&mut screen, &format!("{NOT_CHECKED} {gone}")));
+    assert!(!shows(&mut screen, "Send as New Message"));
+    click(&mut screen, "Put Back in Message Box");
+    assert_eq!(draft(&mut screen), "Maybe");
+}
+
 #[gpui_kit::test]
 fn an_agent_at_work_can_be_stopped(cx: &mut TestAppContext) {
     let (mut screen, host) = talking(cx);

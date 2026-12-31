@@ -14,8 +14,9 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, ChangeKind, ChangedFile, Desktop, Diff, DiffRow, EditingComment, LineKind, OpenDiff,
-    Review, ReviewAct, ShownLine, State, Step, Text, Token, one_line, told_moment,
+    Action, ChangeKind, ChangedFile, Desktop, Diff, DiffRow, EditingComment, LineCount, LineKind,
+    OpenDiff, Review, ReviewAct, ShownLine, State, Step, Text, Token, one_line, told_file_size,
+    told_moment,
 };
 
 use crate::changes_view::{read_again, told, told_of};
@@ -270,10 +271,15 @@ impl DiffView {
                 Text::DiffNotLoaded,
                 words.get(told(*trouble)).to_owned(),
             ),
+            Diff::TooLarge { lines, size } => (
+                Icon::new(MoreIcons::File),
+                quiet,
+                Text::DiffTooLarge,
+                too_large(*lines, *size, words),
+            ),
             other => {
                 let (icon, title, told) = match other {
                     Diff::Binary => (MoreIcons::Image, Text::BinaryFile, Text::BinaryFileTold),
-                    Diff::TooLarge => (MoreIcons::File, Text::DiffTooLarge, Text::DiffTooLargeTold),
                     Diff::Withheld => (
                         MoreIcons::KeyRound,
                         Text::FileWithheld,
@@ -520,4 +526,24 @@ pub fn steps(state: &State, words: &Words, cx: &App) -> Option<Div> {
         shown.has_next,
     );
     Some(tool_group([previous, next], cx))
+}
+
+fn too_large(lines: Option<LineCount>, size: Option<u64>, words: &Words) -> String {
+    let told = match (lines, size) {
+        (Some(lines), _) => words
+            .get(Text::DiffTooLargeLines)
+            .replace("{added}", &lines.added.to_string())
+            .replace("{deleted}", &lines.deleted.to_string()),
+        (None, Some(_)) => words.get(Text::DiffTooLargeSize).to_owned(),
+        (None, None) => words.get(Text::DiffTooLargeTold).to_owned(),
+    };
+    match size {
+        Some(size) => {
+            let size = words
+                .get(Text::ChangedFileSize)
+                .replace("{size}", &told_file_size(size));
+            words.one_after_another(&size, &told)
+        }
+        None => told,
+    }
 }

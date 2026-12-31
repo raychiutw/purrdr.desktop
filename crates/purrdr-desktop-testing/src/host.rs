@@ -915,7 +915,7 @@ impl FakeHost {
         let answers = self.refusal(asked);
         let answers = answers.or_else(|| self.terminal().answer(asked));
         let answers = answers.or_else(|| self.agent_requests().answer(asked));
-        let answers = answers.or_else(|| self.agent().answer(asked));
+        let answers = answers.or_else(|| self.agent().answer(asked, token));
         let answers = answers.or_else(|| self.notes().answer(asked));
         let answers = answers.or_else(|| self.files().answer(asked));
         let answers = answers.or_else(|| self.changes().answer(asked));

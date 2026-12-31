@@ -82,6 +82,7 @@ pub struct FakeTool {
     creates: &'static [&'static str],
     cannot_create: &'static [(&'static str, &'static str)],
     setup: &'static str,
+    pairing_commands: Option<(&'static str, &'static str)>,
 }
 
 impl FakeTool {
@@ -100,6 +101,7 @@ impl FakeTool {
             creates: &["project", "bot", "bot_group"],
             cannot_create: &[],
             setup: "manual",
+            pairing_commands: None,
         }
     }
 
@@ -119,6 +121,13 @@ impl FakeTool {
 
     pub const fn state(self, state: &'static str) -> Self {
         Self { state, ..self }
+    }
+
+    pub const fn pairs_with(self, create_link: &'static str, connect: &'static str) -> Self {
+        Self {
+            pairing_commands: Some((create_link, connect)),
+            ..self
+        }
     }
 
     pub const fn version(self, version: &'static str) -> Self {
@@ -549,6 +558,10 @@ impl Records {
             let mut ade = json!({"id": tool.id, "name": tool.name, "state": state});
             if let Some(version) = version {
                 ade["version"] = version.into();
+            }
+            let is_to_pair = matches!(state, "not_paired" | "reconnect_required");
+            if let Some((create_link, connect)) = tool.pairing_commands.filter(|_| is_to_pair) {
+                ade["pairing_commands"] = json!({"create_link": create_link, "connect": connect});
             }
             if self.tells_creations {
                 Self::creations(tool, state, &mut ade);

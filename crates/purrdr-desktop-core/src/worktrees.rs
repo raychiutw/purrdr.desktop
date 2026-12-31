@@ -34,6 +34,7 @@ pub enum WorktreeStage {
 pub enum WorktreeTrouble {
     Refused(Option<String>),
     NotGitProject,
+    GitNotInstalled,
     InvalidBranch,
     WorkspaceGone,
     Offline,
@@ -85,6 +86,7 @@ impl fmt::Debug for WorktreeTrouble {
         formatter.write_str(match self {
             Self::Refused(_) => "Refused",
             Self::NotGitProject => "NotGitProject",
+            Self::GitNotInstalled => "GitNotInstalled",
             Self::InvalidBranch => "InvalidBranch",
             Self::WorkspaceGone => "WorkspaceGone",
             Self::Offline => "Offline",
@@ -115,6 +117,7 @@ impl From<WorktreeError> for WorktreeTrouble {
         match error.reason {
             Error::WorktreeRefused => Self::Refused(error.detail),
             Error::NotGitProject => Self::NotGitProject,
+            Error::GitNotInstalled => Self::GitNotInstalled,
             Error::InvalidBranch => Self::InvalidBranch,
             Error::WorkspaceGone => Self::WorkspaceGone,
             Error::ReadOnly => Self::ReadOnly,

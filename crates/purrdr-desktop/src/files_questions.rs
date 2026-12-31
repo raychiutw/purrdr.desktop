@@ -381,8 +381,8 @@ fn ask_to_delete(
     let host = shown.host.clone();
     if let Some(trouble) = deleting.trouble {
         let told = match trouble {
-            FilesTrouble::HoldsProtected => words.get(Text::HoldsProtectedTold),
-            trouble => words.get(why(trouble)),
+            FilesTrouble::HoldsProtected => words.get(Text::HoldsProtectedTold).to_owned(),
+            trouble => why(trouble, words),
         };
         let title = words.about(Text::CannotDelete, &deleting.name);
         Question::new(title, told, words.get(Text::Ok)).ask_either(window, cx, move |_, _, cx| {
@@ -833,11 +833,11 @@ impl Render for DestinationForm {
                 .replace("{count}", &count.to_string()),
         };
         let trouble = if picker.goes_into_itself {
-            Some(Text::CannotGoInside)
+            Some(words.get(Text::CannotGoInside).to_owned())
         } else {
             picker.trouble.map(|trouble| match trouble {
-                FilesTrouble::InvalidName => Text::BadFileName,
-                trouble => why(trouble),
+                FilesTrouble::InvalidName => words.get(Text::BadFileName).to_owned(),
+                trouble => why(trouble, &words),
             })
         };
         let rows = picker.folders.iter().enumerate();
@@ -882,7 +882,7 @@ impl Render for DestinationForm {
             .child(heading(&title, layout::BODY_TEXT))
             .child(tree)
             .children(making)
-            .children(trouble.map(|trouble| warning(words.get(trouble), cx)))
+            .children(trouble.map(|trouble| warning(&trouble, cx)))
             .child(
                 h_flex()
                     .w_full()
@@ -969,7 +969,7 @@ impl Render for OutcomeForm {
             count => words.counted(Text::OthersWereDone, count),
         };
         let rows = outcome.not_done.iter().enumerate().map(|(place, item)| {
-            let reason = words.get(why(item.trouble));
+            let reason = why(item.trouble, &words);
             labelled(
                 ("not-done", place),
                 Role::ListItem,

@@ -99,13 +99,15 @@ fn a_picture_that_cannot_be_shown_says_why(cx: &mut TestAppContext) {
     let files = computer.host.files();
     files.says("/work/denied.png", "denied");
     files.says("/work/large.png", "too_large");
+    files.is_too_large("/work/film.png", 41_943_040);
     files.has("/work/broken.png", "not a picture");
-    let text = "![](/work/gone.png)\n\n![](/work/denied.png)\n\n![](/work/large.png)\n\n![](/work/broken.png)";
+    let text = "![](/work/gone.png)\n\n![](/work/denied.png)\n\n![](/work/large.png)\n\n![](/work/film.png)\n\n![](/work/broken.png)";
     let mut screen = talking(computer, vec![FakeMessage::agent("a1", text)], cx);
     for told in [
         "This file is no longer on the host.",
         "The host doesn’t allow Purrdr to read this location.",
         "Too large to preview here (over 26 MB).",
+        "This file is 42 MB, too large to preview here (over 26 MB).",
         "Couldn’t load the image.",
     ] {
         assert!(shows(&mut screen, told), "{told}");

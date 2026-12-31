@@ -494,6 +494,7 @@ impl Conversation {
             )
             | Cause::NotPaired(_)
             | Cause::OutcomeUnknown
+            | Cause::MessageExpired
             | Cause::Unknown => ConversationPhase::Unreadable,
         };
     }

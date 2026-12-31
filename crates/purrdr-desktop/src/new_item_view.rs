@@ -592,9 +592,11 @@ fn members(new: &NewInSource, words: &Words, cx: &App) -> Option<Div> {
         )
         .icon(MoreIcons::CircleUserRound)
         .disabled(!can_turn);
-        let row = match &bot.agent {
-            Some(agent) => row.told(small_note(agent, cx)),
-            None => row,
+        let told = [&bot.project, &bot.agent].into_iter().flatten();
+        let told = told.map(String::as_str).collect::<Vec<_>>().join(" · ");
+        let row = match told.is_empty() {
+            true => row,
+            false => row.told(small_note(&told, cx)),
         };
         div()
             .w_full()

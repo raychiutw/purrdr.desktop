@@ -396,6 +396,11 @@ impl TextEditors {
     }
 }
 
+fn too_large(whole: &str) -> Option<FilesTrouble> {
+    let size = whole.len() as u64;
+    (size > TEXT_LIMIT).then_some(FilesTrouble::TextTooLarge { size: Some(size) })
+}
+
 impl Kept {
     fn is_changed(&self) -> bool {
         self.version.is_some() && *self.draft != *self.shown
@@ -435,7 +440,7 @@ impl Kept {
         }
         let whole = self.written.edited(&self.draft);
         let trouble = may_change.err();
-        let too_large = (whole.len() as u64 > TEXT_LIMIT).then_some(FilesTrouble::TextTooLarge);
+        let too_large = too_large(&whole);
         if let Some(trouble) = trouble.or(too_large) {
             return self.failed(trouble);
         }
@@ -455,7 +460,7 @@ impl Kept {
         }
         name.trim().clone_into(&mut saving.name);
         let bad_name = (!is_file_name(&saving.name)).then_some(FilesTrouble::InvalidName);
-        let too_large = (whole.len() as u64 > TEXT_LIMIT).then_some(FilesTrouble::TextTooLarge);
+        let too_large = too_large(&whole);
         saving.trouble = bad_name.or(may_change.err()).or(too_large);
         if saving.trouble.is_none() {
             saving.is_under_way = true;

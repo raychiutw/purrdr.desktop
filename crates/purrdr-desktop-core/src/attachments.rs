@@ -190,6 +190,10 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
+    pub fn name(&self) -> Arc<str> {
+        self.name.clone()
+    }
+
     fn size(&self) -> u64 {
         self.content.0.len() as u64
     }

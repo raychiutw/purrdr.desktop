@@ -186,6 +186,40 @@ fn the_next_and_previous_change_move_by_block() {
     assert_eq!(diff(&running).at, Some(2));
 }
 
+const UNTOLD: Diff = Diff::TooLarge {
+    lines: None,
+    size: None,
+};
+
+#[test]
+fn a_file_too_large_to_show_tells_what_the_host_counted() {
+    let mut running = with_panel([
+        FakeFile::too_large("counted", Some((52_310, 8)), Some(9_437_184)),
+        FakeFile::too_large("only-size", None, Some(9_437_184)),
+        FakeFile::too_large("nothing", None, None),
+    ]);
+    let counted = LineCount {
+        added: 52_310,
+        deleted: 8,
+    };
+    let size = Some(9_437_184);
+    for (path, lines, size) in [
+        ("counted", Some(counted), size),
+        ("only-size", None, size),
+        ("nothing", None, None),
+    ] {
+        let files = &running.state().changes().files;
+        let listed = files.iter().find(|file| file.path == path);
+        assert_eq!(listed.expect("檔案").lines, lines, "{path}");
+        open_file(&mut running, path);
+        assert_eq!(
+            diff(&running).diff,
+            Diff::TooLarge { lines, size },
+            "{path}"
+        );
+    }
+}
+
 #[test]
 fn a_file_without_a_diff_says_why() {
     let mut running = with_panel([
@@ -195,7 +229,7 @@ fn a_file_without_a_diff_says_why() {
         FakeFile::renamed("old", "new"),
     ]);
     for (path, expected) in [
-        ("big", Diff::TooLarge),
+        ("big", UNTOLD),
         ("photo.png", Diff::Binary),
         (".env", Diff::Withheld),
         ("new", Diff::Unchanged),

@@ -11,7 +11,9 @@ const MANAGEMENT: &str = "file_management";
 const UPLOADS: &str = "folder_upload";
 const LARGE_UPLOADS: &str = "large_folder_upload";
 const CONFLICTS: &str = "file_conflicts";
+const WHOLE_UPLOADS: &str = "folder_upload_staging";
 const FEATURES: [&str; 4] = [MANAGEMENT, UPLOADS, LARGE_UPLOADS, CONFLICTS];
+const NAME_NOT_ALLOWED: &str = "name_not_allowed";
 const PAGE: usize = 1000;
 const UNTOLD: &str = "untold";
 
@@ -39,9 +41,11 @@ struct Records {
     roots: Vec<(String, bool)>,
     nodes: BTreeMap<String, Node>,
     refusals: BTreeMap<String, &'static str>,
+    too_large: BTreeMap<String, u64>,
+    takes_whole_folders: bool,
     page: usize,
     uploads: BTreeMap<String, Upload>,
-    replacing: BTreeMap<String, String>,
+    replacing: BTreeMap<String, (String, String)>,
 }
 
 impl Default for FakeFileManagement {
@@ -53,6 +57,8 @@ impl Default for FakeFileManagement {
                 roots: vec![(HOME.into(), true)],
                 nodes: BTreeMap::from([(HOME.into(), folder)]),
                 refusals: BTreeMap::new(),
+                too_large: BTreeMap::new(),
+                takes_whole_folders: false,
                 page: PAGE,
                 uploads: BTreeMap::new(),
                 replacing: BTreeMap::new(),
@@ -121,6 +127,18 @@ impl FakeFileManagement {
         self.records().refusals.insert(path.into(), code);
     }
 
+    pub fn is_too_large(&self, path: &str, size: u64) {
+        self.records().too_large.insert(path.into(), size);
+    }
+
+    pub fn does_not_allow_the_name(&self, path: &str) {
+        self.refuses(path, NAME_NOT_ALLOWED);
+    }
+
+    pub fn takes_whole_folders(&self) {
+        self.records().takes_whole_folders = true;
+    }
+
     pub fn says_nothing_about(&self, path: &str) {
         self.refuses(path, UNTOLD);
     }
@@ -160,7 +178,8 @@ impl FakeFileManagement {
     pub(crate) fn features(&self) -> Vec<&'static str> {
         let records = self.records();
         let has = |feature: &&str| !records.lacks.contains(feature);
-        FEATURES.into_iter().filter(has).collect()
+        let whole = records.takes_whole_folders.then_some(WHOLE_UPLOADS);
+        FEATURES.into_iter().filter(has).chain(whole).collect()
     }
 
     pub(crate) fn is_cut_off(&self) {
@@ -176,14 +195,31 @@ impl FakeFileManagement {
         if !kind.starts_with("files.") && !kind.starts_with("folder.") {
             return None;
         }
-        let answered = self.records().answer(kind, asked);
+        let size = {
+            let records = self.records();
+            records
+                .too_large
+                .get(asked["path"].as_str().unwrap_or_default())
+                .copied()
+        };
+        let answered = match size {
+            Some(_) => Err("files_too_large"),
+            None => self.records().answer(kind, asked),
+        };
         let mut answer = match answered {
             Ok(mut answer) => {
                 answer["type"] = format!("{kind}.result").into();
                 answer
             }
+            Err(NAME_NOT_ALLOWED) => json!({
+                "type": "error", "code": "invalid_message", "reason": NAME_NOT_ALLOWED,
+                "message": "?",
+            }),
             Err(code) => json!({"type": "error", "code": code, "message": "?"}),
         };
+        if let Some(size) = size {
+            answer["file_size"] = size.into();
+        }
         answer["request_id"] = asked["request_id"].clone();
         Some(vec![answer])
     }
@@ -604,16 +640,23 @@ impl Records {
                 let staged = format!("{folder}/.purrdr-staged-{}", self.replacing.len());
                 self.put(&staged, Node::default());
                 let to = format!("{folder}/{}", text(&asked["name"]));
-                self.replacing.insert(staged.clone(), to);
+                let choice = choice.unwrap_or("replace").to_owned();
+                self.replacing.insert(staged.clone(), (to, choice));
                 Ok(json!({"path": staged}))
             }
             "folder.replace.finish" => {
-                let to = self.replacing.remove(&path).ok_or("files_not_found")?;
-                let was_there = self.nodes.contains_key(&to);
+                let (to, choice) = self.replacing.remove(&path).ok_or("files_not_found")?;
+                let (to, conflict) = match self.lands(&to, true, Some(&choice))? {
+                    Landing::At(to, conflict) => (to, conflict),
+                    Landing::Skipped => {
+                        self.remove(&path);
+                        return Ok(json!({"path": to, "conflict": "skipped"}));
+                    }
+                };
                 self.takes(&path, &to, false);
                 let mut finished = json!({"path": to});
-                if was_there {
-                    finished["conflict"] = "replaced".into();
+                if let Some(conflict) = conflict {
+                    finished["conflict"] = conflict.into();
                 }
                 Ok(finished)
             }

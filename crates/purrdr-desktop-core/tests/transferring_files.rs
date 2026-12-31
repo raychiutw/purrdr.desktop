@@ -494,3 +494,45 @@ fn a_folder_cut_off_before_any_progress_may_leave_a_part_behind() {
     assert_eq!(only(&running).done, 0);
     assert!(only(&running).may_leave_a_part());
 }
+
+fn uploads_a_folder(running: &mut Running) {
+    let folder = running.computer.folder().join("Photos");
+    std::fs::create_dir_all(&folder).expect("資料夾");
+    std::fs::write(folder.join("1.txt"), "one").expect("檔案");
+    running.upload(vec![folder]);
+}
+
+#[test]
+fn a_whole_folder_cut_off_halfway_leaves_nothing_behind() {
+    let running = Running::with_files(&["README.md"]);
+    running.managed_files().takes_whole_folders();
+    let mut running = running.reopen();
+    running.on_files(FilesAct::Go(LEDGER.into()));
+    running.computer.host.holds("folder.upload.start");
+    uploads_a_folder(&mut running);
+    assert!(only(&running).arrives_whole);
+    assert!(!only(&running).may_leave_a_part());
+    assert_eq!(running.state().folder_uploads_under_way, 0);
+    running.computer.host.goes_offline();
+    running.wait(200);
+    running.computer.host.answers_again("folder.upload.start");
+    running.computer.host.comes_back();
+    running.finish_retries();
+    running.wait(30);
+    assert!(only(&running).has_failed());
+    assert!(!only(&running).may_leave_a_part());
+    assert_eq!(running.managed_files().names_in(LEDGER), ["README.md"]);
+}
+
+#[test]
+fn a_whole_folder_arrives_in_its_place() {
+    let running = Running::with_files(&["README.md"]);
+    running.managed_files().takes_whole_folders();
+    let mut running = running.reopen();
+    running.on_files(FilesAct::Go(LEDGER.into()));
+    uploads_a_folder(&mut running);
+    let names = running.managed_files().names_in(LEDGER);
+    assert_eq!(names, ["Photos", "README.md"]);
+    let arrived = running.managed_files().contents(&there("Photos/1.txt"));
+    assert_eq!(arrived.as_deref(), Some("one"));
+}
