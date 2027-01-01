@@ -93,6 +93,10 @@ impl NewItems {
         self.instead.is_none() && self.rest().next().is_none()
     }
 
+    pub(crate) fn has_no_tool(&self) -> bool {
+        matches!(self.instead, Some(NothingNew::NoTool { .. }))
+    }
+
     pub fn rest(&self) -> impl Iterator<Item = &NewItem> {
         let items = self.groups.iter().flat_map(|group| &group.items);
         items.filter(|item| **item != self.first)

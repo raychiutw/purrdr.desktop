@@ -44,7 +44,7 @@ use crate::host_setup::ToRemoveService;
 use crate::host_versions::{NeedsUpdate, VersionGap};
 use crate::hosts::host_name;
 use crate::mode_check::BETWEEN_READS;
-use crate::new_chat::{Arrived, Leaving, NewChats};
+use crate::new_chat::{Arrived, Barrier, Leaving, NewChats};
 use crate::new_devices::NewDevices;
 use crate::new_in_source::{ArrivedInSource, NewInSources, ToMake};
 use crate::notes::{self, Notes};
@@ -3415,7 +3415,7 @@ impl Desktop {
                 outbox.add_to_draft(&draft);
             }
         }
-        if let Some((ticket, time)) = self.new_in_sources.take_waits() {
+        for (ticket, time) in self.new_in_sources.take_waits() {
             self.runner.start(Work::WaitForNewChat(ticket, time));
         }
         let now = Timestamp::try_from(self.runner.now()).ok();
@@ -3476,7 +3476,14 @@ impl Desktop {
             }
             None => {}
         }
-        self.state.new_chat = self.new_chats.shown(&self.hosts);
+        let mut shown = self.new_chats.shown(&self.hosts);
+        if let Some(new) = &mut shown
+            && new.barrier == Some(Barrier::Herdr)
+            && self.new_items_on(Some(&new.host)).has_no_tool()
+        {
+            new.barrier = Some(Barrier::NoTool);
+        }
+        self.state.new_chat = shown;
     }
 
     fn keep_mode_check(&mut self) {

@@ -6555,6 +6555,10 @@ texts! {
         en: "Make sure herdr is installed and open on the host. You can then start a chat.",
         zh_hant: "請確認主機已安裝並開啟 herdr，之後就能新增聊天。",
     }
+    NewChatNoTool {
+        en: "Get one tool working on the host first. You can then start a chat.",
+        zh_hant: "請先讓主機上的一個工具能用，之後就能新增聊天。",
+    }
     NewChatUnreadable {
         en: "Couldn’t Load Agents and Workspaces",
         zh_hant: "沒有讀到 Agent 和 Workspace",

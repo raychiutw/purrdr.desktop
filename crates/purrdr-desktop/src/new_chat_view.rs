@@ -659,7 +659,7 @@ fn told(new_chat: &NewChat, words: &Words, cx: &App) -> Option<AnyElement> {
                 words.get(Text::MayHaveStartedTold),
                 cx,
             );
-            let stopped = barrier.map(|barrier| stopped(barrier, host, words, cx));
+            let stopped = barrier.map(|barrier| stopped(barrier, new_chat, words, cx));
             Some(
                 v_flex()
                     .w_full()
@@ -669,7 +669,7 @@ fn told(new_chat: &NewChat, words: &Words, cx: &App) -> Option<AnyElement> {
                     .into_any_element(),
             )
         }
-        (Some(barrier), _) => Some(stopped(barrier, host, words, cx)),
+        (Some(barrier), _) => Some(stopped(barrier, new_chat, words, cx)),
         (None, NewChatStage::NotStarted(why)) => {
             let told = words.get(not_started(why)).replace("{host}", host);
             let told = told.replace("{agent}", new_chat.agent_name().unwrap_or("Agent"));
@@ -691,7 +691,8 @@ fn told(new_chat: &NewChat, words: &Words, cx: &App) -> Option<AnyElement> {
     }
 }
 
-fn stopped(barrier: Barrier, host: &str, words: &Words, cx: &App) -> AnyElement {
+fn stopped(barrier: Barrier, new_chat: &NewChat, words: &Words, cx: &App) -> AnyElement {
+    let host = new_chat.host_name();
     let (icon, title, told) = match barrier {
         Barrier::ReadOnly => (
             Icon::new(MoreIcons::Lock),
@@ -712,6 +713,11 @@ fn stopped(barrier: Barrier, host: &str, words: &Words, cx: &App) -> AnyElement 
             Icon::new(IconName::Info),
             Text::HerdrNotAnswering,
             Text::NewChatHerdr,
+        ),
+        Barrier::NoTool => (
+            Icon::new(IconName::Info),
+            Text::NameHasNoWorkingTool,
+            Text::NewChatNoTool,
         ),
         Barrier::Unreadable => (
             Icon::new(IconName::Info),
@@ -741,6 +747,17 @@ fn stopped(barrier: Barrier, host: &str, words: &Words, cx: &App) -> AnyElement 
         .child(explain(icon, quiet, &title, &told, cx))
         .when(barrier == Barrier::HostTooOld, |this| {
             this.child(Command::new("new-chat-update", UPDATE, words))
+        })
+        .when(barrier == Barrier::NoTool, |this| {
+            let host = new_chat.host.clone();
+            this.child(
+                h_flex().child(
+                    Button::new("choose-a-tool")
+                        .plain(cx)
+                        .label(words.asking(Text::ChooseToolEllipsis, cx))
+                        .on_click(move |_, _, cx| app::show_host_page(host.clone(), cx)),
+                ),
+            )
         })
         .when(looks_again, |this| {
             this.child(

@@ -20,7 +20,7 @@ use crate::{
 };
 
 const BEFORE_CLOSING_AGAIN: Duration = Duration::from_secs(10);
-const BEFORE_READING_AGAIN: Duration = Duration::from_secs(10);
+pub(crate) const BEFORE_READING_AGAIN: Duration = Duration::from_secs(10);
 const LONGEST_ARRIVAL: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, PartialEq)]
@@ -118,6 +118,7 @@ pub enum Barrier {
     HostTooOld,
     Offline,
     Herdr,
+    NoTool,
     Unreadable,
     NoAgents,
     NoWorkspaces,
@@ -172,7 +173,13 @@ impl NewChat {
     fn is_blocked(&self) -> bool {
         matches!(
             self.barrier,
-            Some(Barrier::ReadOnly | Barrier::HostTooOld | Barrier::Herdr | Barrier::Offline)
+            Some(
+                Barrier::ReadOnly
+                    | Barrier::HostTooOld
+                    | Barrier::Herdr
+                    | Barrier::NoTool
+                    | Barrier::Offline
+            )
         )
     }
 

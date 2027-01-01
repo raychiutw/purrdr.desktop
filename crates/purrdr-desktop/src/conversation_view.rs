@@ -538,6 +538,7 @@ impl ConversationView {
                 let label = without_path_links(text.trim());
                 let label = format!("{agent}: {}", without_formula_marks(&label));
                 let said = bubble(&id, label, Token::BubbleAgent, Token::OnBubbleAgent, cx)
+                    .max_w(layout::SAID_WIDTH)
                     .text_size(sized(layout::BODY_TEXT, size))
                     .relative()
                     .child(view.style(prose_style(cx)))
@@ -1466,7 +1467,9 @@ fn banner(
         HostStatus::Connecting | HostStatus::Connected if conversation.is_offline() => {
             Banner::calm(Text::Connecting, Mark::Waiting).and(copy(Text::ShowingOfflineCopyFirst))
         }
-        HostStatus::Connected if conversation.is_behind => Banner::waits(Text::ConversationBehind),
+        HostStatus::Connected if conversation.is_behind && state.is_open(&chat.key) => {
+            Banner::waits(Text::ConversationBehind)
+        }
         HostStatus::Connected if conversation.has_caught_up() => {
             Banner::calm(Text::ConversationUpToDate, Mark::Done)
         }
@@ -1778,7 +1781,7 @@ fn bubble(
 ) -> impl ParentElement + Styled + IntoElement + use<> {
     labelled(id.clone(), Role::Label, label.into())
         .min_w_0()
-        .max_w(layout::SAID_WIDTH)
+        .max_w_full()
         .px(layout::BUBBLE_INSET)
         .py(layout::BUBBLE_TOP)
         .rounded(layout::BUBBLE_RADIUS)
