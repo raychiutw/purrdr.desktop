@@ -43,7 +43,7 @@ use crate::controls::{ButtonLook as _, edged};
 use crate::diagram_card::{diagram_card, failed_formula};
 use crate::drawings::{DrawLook, Drawings, HasDrawings, Sharpness};
 use crate::file_card::{self, Undrawable, file_card};
-use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
+use crate::find_bar::{self, HitMark, find_bar, marked, marks, nothing_found};
 use crate::formulas::Formulas;
 use crate::host_status::{about_herdr, told};
 use crate::keys::{CloseFinding, FindAfter, FindBefore, KeepComposing};
@@ -1869,22 +1869,6 @@ fn lines_of(state: &TextViewState, current: &[usize]) -> Vec<Bounds<Pixels>> {
 
 fn sized(text: Pixels, size: TextSize) -> Pixels {
     text * (f32::from(size.percent()) / 100.)
-}
-
-pub fn marked(
-    text: SelectableText,
-    colors: Vec<(Range<usize>, HighlightStyle)>,
-    marks: &[HitMark],
-    is_mine: bool,
-    cx: &App,
-) -> SelectableText {
-    let current = marks.iter().find(|mark| mark.is_current);
-    let marks = marks.iter().map(|mark| mark.style(is_mine, cx));
-    let text = text.highlights(combine_highlights(colors, marks));
-    match current {
-        Some(current) => text.reveal_range(current.range.clone()),
-        None => text,
-    }
 }
 
 fn code_card(

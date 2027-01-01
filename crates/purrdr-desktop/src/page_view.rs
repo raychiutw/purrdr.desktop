@@ -388,21 +388,21 @@ fn waits(text: Text, words: &Words, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn how_it_goes(page: &OutputPage, words: &Words, cx: &App) -> Option<AnyElement> {
-    let lines = match page.shown {
-        OutputShown::SoFar { lines, .. } => lines,
-        OutputShown::Read { .. } if page.is_behind => None,
-        _ => return None,
-    };
-    let told = match (page.state, lines) {
-        _ if matches!(page.shown, OutputShown::Read { .. }) => {
-            words.get(Text::OutputNotNewest).to_owned()
-        }
+fn told_so_far(page: &OutputPage, lines: Option<u64>, words: &Words) -> String {
+    match (page.state, lines) {
         _ if page.is_behind => words.get(Text::OutputBehind).to_owned(),
         (OutputState::Running, Some(1)) => words.get(Text::OneLineSoFar).to_owned(),
         (OutputState::Running, Some(count)) => words.counted(Text::LinesSoFar, count),
         (OutputState::Running, None) => words.get(Text::RunningNow).to_owned(),
         _ => words.get(Text::OutputEnds).to_owned(),
+    }
+}
+
+fn how_it_goes(page: &OutputPage, words: &Words, cx: &App) -> Option<AnyElement> {
+    let told = match page.shown {
+        OutputShown::SoFar { lines, .. } => told_so_far(page, lines, words),
+        OutputShown::Read { .. } if page.is_behind => words.get(Text::OutputNotNewest).to_owned(),
+        _ => return None,
     };
     let is_running = page.state == OutputState::Running && !page.is_behind;
     let color = match is_running {

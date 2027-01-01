@@ -255,7 +255,7 @@ pub fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
             let told = told.replace("{size}", &told_file_size(*size));
             return Some(format!("{told} {}", words.get(Text::CannotTellIfSaved)));
         }
-        if let Some(limit) = known.is_over_the_limit_to_save() {
+        if let Some(limit) = known.limit_passed_to_save() {
             return Some(over_the_limit(known, limit, words));
         }
         let told = words.get(Text::TooLargeToDownloadAt);

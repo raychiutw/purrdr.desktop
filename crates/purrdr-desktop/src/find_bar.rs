@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::spinner::Spinner;
@@ -8,7 +9,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, Entity, FontWeight, HighlightStyle, Hsla, Pixels, Role, SharedString, div,
+    AnyElement, App, Div, Entity, FontWeight, HighlightStyle, Hsla, Pixels, Role, SharedString,
+    combine_highlights, div,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -278,5 +280,21 @@ impl HitMark {
             ..HighlightStyle::default()
         };
         (self.range.clone(), style)
+    }
+}
+
+pub fn marked(
+    text: SelectableText,
+    colors: Vec<(Range<usize>, HighlightStyle)>,
+    marks: &[HitMark],
+    is_mine: bool,
+    cx: &App,
+) -> SelectableText {
+    let current = marks.iter().find(|mark| mark.is_current);
+    let marks = marks.iter().map(|mark| mark.style(is_mine, cx));
+    let text = text.highlights(combine_highlights(colors, marks));
+    match current {
+        Some(current) => text.reveal_range(current.range.clone()),
+        None => text,
     }
 }

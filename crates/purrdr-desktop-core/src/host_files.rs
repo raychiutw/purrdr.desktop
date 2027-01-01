@@ -167,7 +167,7 @@ impl HostFile {
         self.can_be_saved_whole() && self.over_the_limit().is_none()
     }
 
-    pub fn is_over_the_limit_to_save(&self) -> Option<u64> {
+    pub fn limit_passed_to_save(&self) -> Option<u64> {
         self.over_the_limit().filter(|_| self.can_be_saved_whole())
     }
 

@@ -11,9 +11,8 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::{ButtonLook as _, edged};
-use crate::conversation_view::marked;
 use crate::file_card;
-use crate::find_bar::HitMark;
+use crate::find_bar::{HitMark, marked};
 use crate::parts::{Command, UPDATE, Words, labelled, small_note, small_status};
 use crate::pictures::Look;
 use crate::system::habits;
@@ -242,7 +241,7 @@ pub fn told_trouble(trouble: FileTrouble, words: &Words) -> String {
 pub fn told_too_large(known: &HostFile, words: &Words, cx: &App) -> Vec<String> {
     let size = known.too_large.and_then(|too_large| too_large.size);
     let preview = told_trouble(FileTrouble::TooLarge { size }, words);
-    let limit = known.is_over_the_limit_to_save();
+    let limit = known.limit_passed_to_save();
     let came_of_it = match &known.stage {
         FileStage::Reading(_) => file_card::progress(known, words).map(|(_, told)| told),
         FileStage::Saved => Some(words.get(Text::FileSaved).to_owned()),

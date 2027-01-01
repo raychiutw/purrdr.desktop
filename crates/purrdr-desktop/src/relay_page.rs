@@ -12,10 +12,10 @@ use gpui_kit::{
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
-    CLOUDFLARE_TOKEN_PAGE, Desktop, Host, HostId, NotOnRelay, RELAY_SETUP_COMMAND, RelayAccount,
-    RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup, RelaySetupStage,
-    RelayStep, RelayTrouble, SettingsPage, State, Text, Token, Typed, relay_service_version,
-    told_whole_date,
+    Blocked, CLOUDFLARE_TOKEN_PAGE, Desktop, Host, HostId, NotOnRelay, RELAY_SETUP_COMMAND,
+    RelayAccount, RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup,
+    RelaySetupStage, RelayStep, RelayTrouble, SettingsPage, State, Text, Token, Typed,
+    relay_service_version, told_whole_date,
 };
 
 use crate::add_host::step;
@@ -207,12 +207,12 @@ fn host_row(host: &Host, told: &str, end: Option<Button>, cx: &App) -> AnyElemen
 }
 
 fn why_not(host: &Host, words: &Words) -> Option<&'static str> {
-    let why_not = match (host.is_reached, host.read_only) {
-        (false, _) => Text::OfflineConnectFirst,
-        (true, true) => Text::OnlyWatching,
-        (true, false) => return None,
-    };
-    Some(words.get(why_not))
+    host.blocks_new_relay().map(|blocked| {
+        words.get(match blocked {
+            Blocked::ReadOnly => Text::OnlyWatching,
+            _ => Text::OfflineConnectFirst,
+        })
+    })
 }
 
 fn let_another_use(service: &RelayService, state: &State, words: &Words, cx: &App) -> AnyElement {

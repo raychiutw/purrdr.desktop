@@ -18,8 +18,8 @@ use crate::relay_upkeep::{RelayTended, Tending, ToTend};
 use crate::runner::{Hold, Work};
 use crate::secrets::SecretStoreFailed;
 use crate::{
-    Host, HostId, HostStatus, RelayAccount, RelayQuota, RelayStep, RelayToken, RelayTrouble,
-    RelayUpkeep, Typed,
+    Blocked, Host, HostId, HostStatus, RelayAccount, RelayQuota, RelayStep, RelayToken,
+    RelayTrouble, RelayUpkeep, Typed,
 };
 
 macro_rules! keeps_its_address {
@@ -859,7 +859,9 @@ impl Relays {
         let Ok(code) = RelaySetupCode::new(&relay) else {
             return;
         };
-        let mut read_only = hosts.iter().filter(|host| host.read_only);
+        let mut read_only = hosts
+            .iter()
+            .filter(|host| host.blocks_new_relay() == Some(Blocked::ReadOnly));
         let is_read_only = read_only.any(|read_only| Some(&read_only.id) == host.as_ref());
         self.last += 1;
         self.on_host = Some(OnHost {

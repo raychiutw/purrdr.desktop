@@ -1814,7 +1814,6 @@ impl Desktop {
                 self.check_version();
             }
             Action::PutOffNewVersion => {
-                self.dismiss_version_check();
                 if let Some(offered) = self.state.new_version.take() {
                     self.state.put_off_version = Some(offered.version);
                 }

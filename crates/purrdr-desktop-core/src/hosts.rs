@@ -170,6 +170,13 @@ pub struct Host {
 }
 
 impl Host {
+    pub fn blocks_new_relay(&self) -> Option<Blocked> {
+        if !self.is_reached {
+            return Some(Blocked::Offline);
+        }
+        self.read_only.then_some(Blocked::ReadOnly)
+    }
+
     pub fn version_gap(&self, what: NeedsUpdate) -> Option<&VersionGap> {
         self.version_gaps.iter().find(|gap| gap.what == what)
     }
