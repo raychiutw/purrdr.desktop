@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{AgentMessage, AgentMessageDirection};
+use purrdr_relay_client::{AgentMessage, AgentMessageDirection, AgentMessagePurpose};
 use serde::{Deserialize, Serialize};
 
 use crate::clean::{clean, one_line};
@@ -19,6 +19,8 @@ pub struct AgentLetter {
     pub body: String,
     pub at: Option<Timestamp>,
     pub is_sent: bool,
+    #[serde(default)]
+    pub is_question: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +53,7 @@ impl AgentLetter {
             body: clean(&letter.body).trim_matches('\n').to_owned(),
             at,
             is_sent: direction == AgentMessageDirection::Sent,
+            is_question: letter.purpose == Some(AgentMessagePurpose::Question),
         }
     }
 
@@ -93,8 +96,13 @@ impl AgentLetters {
             }
         }
         let is_sent = self.all.first().is_some_and(|letter| letter.is_sent);
+        let only_asks = self.all.iter().all(|letter| letter.is_question);
         if is_sent && names == [None] {
-            return Text::ToAnotherAgent.in_language(language).to_owned();
+            let to = match only_asks {
+                true => Text::QuestionForAnotherAgent,
+                false => Text::ToAnotherAgent,
+            };
+            return to.in_language(language).to_owned();
         }
         let unknown = Text::AnotherAgent.in_language(language);
         let shown = match names.len() {
@@ -115,12 +123,12 @@ impl AgentLetters {
                 .replace("{count}", &others.to_string())
                 .replace("{names}", &names),
         };
-        match is_sent {
-            true => Text::HandedTo
-                .in_language(language)
-                .replace("{name}", &names),
-            false => names,
-        }
+        let to = match (is_sent, only_asks) {
+            (true, true) => Text::QuestionFor,
+            (true, false) => Text::HandedTo,
+            (false, _) => return names,
+        };
+        to.in_language(language).replace("{name}", &names)
     }
 
     pub fn about(&self, language: Language) -> Option<String> {

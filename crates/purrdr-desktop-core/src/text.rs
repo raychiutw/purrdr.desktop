@@ -9583,6 +9583,14 @@ texts! {
         en: "To Another Agent",
         zh_hant: "交給另一個 Agent",
     }
+    QuestionFor {
+        en: "Question for {name}",
+        zh_hant: "詢問 {name}",
+    }
+    QuestionForAnotherAgent {
+        en: "Question for Another Agent",
+        zh_hant: "詢問另一個 Agent",
+    }
     HandedTo {
         en: "To {name}",
         zh_hant: "交給 {name}",
