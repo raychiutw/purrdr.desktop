@@ -42,6 +42,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: linux-x64-v1
+          save-if: false
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: 安裝 cargo-about
@@ -79,7 +82,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      # 只讀;由 warm-cache.yml 在 master 存。
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: ${{ matrix.name }}-v1
+          save-if: false
       # Intel Mac 測的和 macos-arm64 相同，只編譯、打包與試裝。
       - if: matrix.name != 'macos-x64' || inputs.intel_tests
         run: cargo test --workspace --locked --no-fail-fast
