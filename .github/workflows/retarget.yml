@@ -1,0 +1,24 @@
+name: 改目標分支後補跑
+
+# 往整合分支的 PR 只跑 Linux。改成往 master 之後不會自己重跑，會留著只有 Linux 的綠燈，所以在這裡補跑全平台。
+# 寫在 ci.yml 會讓改標題或內文也觸發 CI，取消正在跑的那一輪。
+on:
+  pull_request:
+    types: [edited]
+    branches-ignore:
+      - "integration/**"
+
+permissions:
+  actions: write
+
+jobs:
+  retarget:
+    name: 改目標分支後補跑全平台
+    if: github.event.changes.base
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.head_ref }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD"

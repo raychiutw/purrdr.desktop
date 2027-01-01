@@ -27,6 +27,7 @@ env:
     desktop-file-utils
 
 # 一次只占一台 runner:先 check，平台再照順序一個接一個(max-parallel: 1)，前一個失敗就不跑後面的。
+# 往整合分支的 PR 只跑 Linux，其他一律跑全平台。
 jobs:
   check:
     name: 格式、lint 與第三方授權
@@ -66,7 +67,7 @@ jobs:
       max-parallel: 1
       fail-fast: true
       matrix:
-        name: [linux-x64, windows-x64, macos-arm64, macos-x64]
+        name: ${{ fromJSON(startsWith(github.base_ref, 'integration/') && '["linux-x64"]' || '["linux-x64","windows-x64","macos-arm64","macos-x64"]') }}
     runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-22.04","windows-x64":"windows-2025","macos-arm64":"macos-15","macos-x64":"macos-15-intel"}')[matrix.name] }}
     timeout-minutes: 90
     env:
