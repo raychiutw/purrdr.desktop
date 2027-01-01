@@ -792,3 +792,61 @@ fn only_what_may_still_print_can_be_opened_early() {
     let may: Vec<_> = steps.map(|step| step.may_print_more()).collect();
     assert_eq!(may, [true, false, false]);
 }
+
+#[test]
+fn reading_the_whole_output_again_keeps_it_until_the_new_one_arrives() {
+    let mut running = with_output("one\n");
+    open_output(&mut running);
+    let host = running.computer.host.clone();
+    host.pages().keeps_output(LONG, "one\ntwo\n");
+    host.holds("conversation.tool_output");
+    in_page(&mut running, PageAct::ReadAgain);
+    assert_eq!(whole(&running), ("one\n", Some(1)));
+    host.answers_again("conversation.tool_output");
+    running.settle();
+    assert_eq!(whole(&running), ("one\ntwo\n", Some(2)));
+    assert!(!output(&running).is_behind);
+    let before = host.pages().pages_asked();
+    running.wait(30);
+    assert_eq!(host.pages().pages_asked(), before);
+}
+
+#[test]
+fn a_whole_output_that_cannot_be_read_again_stays_and_says_so() {
+    let mut running = with_output("one\n");
+    open_output(&mut running);
+    running.computer.host.pages().loses_outputs();
+    in_page(&mut running, PageAct::ReadAgain);
+    assert_eq!(whole(&running), ("one\n", Some(1)));
+    assert!(output(&running).is_behind);
+}
+
+#[test]
+fn reading_a_whole_output_again_offline_keeps_it_and_reads_it_once_back() {
+    let mut running = with_output("one\n");
+    open_output(&mut running);
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.settle();
+    in_page(&mut running, PageAct::ReadAgain);
+    assert_eq!(whole(&running), ("one\n", Some(1)));
+    assert!(output(&running).is_behind);
+    host.pages().keeps_output(LONG, "one\ntwo\n");
+    host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert_eq!(whole(&running), ("one\ntwo\n", Some(2)));
+    assert!(!output(&running).is_behind);
+}
+
+#[test]
+fn an_output_with_nothing_more_to_read_stays_when_read_again() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let host = running.computer.host.clone();
+    host.pages().prints("b1", "one\n", Some(1));
+    open_output(&mut running);
+    host.writes("t1", [result("b1", "one\ntwo", None)]);
+    running.settle();
+    in_page(&mut running, PageAct::ReadAgain);
+    assert_eq!(whole(&running), ("one\ntwo", Some(2)));
+}

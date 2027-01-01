@@ -8,7 +8,7 @@ use purrdr_desktop_core::{
     Action, CLOUDFLARE_TOKEN_PAGE, Language, LanguageChoice, relay_service_version,
 };
 use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Certificate, Computer, FakeCloudflare, PERSONAL};
-use support::{Notices, Screen, names_host, open_tall_hosts, pair, strike, type_text};
+use support::{Notices, Screen, mentions, names_host, open_tall_hosts, pair, strike, type_text};
 
 const WAIT: Duration = Duration::from_secs(5);
 const TWO_MINUTES: Duration = Duration::from_secs(121);
@@ -548,4 +548,19 @@ fn a_connection_that_followed_the_host_to_a_third_relay_says_so(cx: &mut TestApp
     let told = "This connection now uses the relay the host is on. To use the relay you chose, set it up on this host first, then try again.";
     assert!(screen.shows(settings, told));
     assert!(screen.has(settings, "set-host-on-relay"));
+}
+
+#[gpui_kit::test]
+fn a_host_this_computer_only_watches_cannot_be_moved_to_the_relay(cx: &mut TestAppContext) {
+    let (mut screen, settings) = ready(cx);
+    let host = screen.computer.host.clone();
+    host.terminal().is_read_only();
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.finish_retries();
+    screen.settle();
+    let use_it = screen.find(settings, ("let-host-use", 0_usize));
+    assert_eq!(use_it.disabled(), Some(true));
+    assert!(mentions(&mut screen, settings, "Can only watch"));
 }

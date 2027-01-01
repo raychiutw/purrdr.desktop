@@ -286,7 +286,6 @@ fn a_read_only_device_cannot_add_the_relay() {
     let mut running = with_a_relay(computer);
     studio(&running).relay().is("not_configured");
     let_use(&mut running);
-    gets_on_relay(&mut running);
     let refused = RelayOnHostStage::NotAdded(NotOnRelay::ReadOnly);
     assert_eq!(on_host(&running).stage, refused);
     assert_eq!(times_given(&running), 0);

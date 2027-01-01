@@ -113,7 +113,7 @@ pub enum FilesQuestion {
     UseRelay {
         count: usize,
         name: String,
-        size: u64,
+        size: Option<u64>,
     },
     TooLarge(TooLarge),
     SameName(SameNameQuestion),
@@ -995,7 +995,7 @@ impl FilesWindows {
         Some(FilesQuestion::UseRelay {
             count: rest.len() + 1,
             name: first.name.clone(),
-            size: first.total + rest.iter().map(|kept| kept.total).sum::<u64>(),
+            size: Some(first.total + rest.iter().map(|kept| kept.total).sum::<u64>()),
         })
     }
 

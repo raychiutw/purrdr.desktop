@@ -111,7 +111,10 @@ fn reading_again_asks_the_host(cx: &mut TestAppContext) {
 fn a_failed_read_says_so_and_can_be_tried_again(cx: &mut TestAppContext) {
     let mut screen = talking(
         "claude",
-        |host| host.usage().fails("claude", "claude_usage_unavailable"),
+        |host| {
+            host.usage().fails("claude", "claude_usage_unavailable");
+            host.usage().context_is("t1", 124_000, Some(200_000));
+        },
         cx,
     );
     let main = screen.main;
@@ -214,4 +217,18 @@ fn an_older_host_is_said_to_need_an_update_without_a_plan(cx: &mut TestAppContex
     );
     let main = screen.main;
     assert!(screen.has(main, "update-for-chat-usage"));
+}
+
+#[gpui_kit::test]
+fn context_that_was_not_read_either_is_not_called_unaffected(cx: &mut TestAppContext) {
+    let mut screen = talking(
+        "claude",
+        |host| {
+            host.usage().fails("claude", "claude_usage_unavailable");
+            host.usage().context_fails("t1", "internal_error");
+        },
+        cx,
+    );
+    let told = label(&mut screen, "chat-usage-told");
+    assert_eq!(told, "Can’t Read This Host’s Usage.");
 }

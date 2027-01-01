@@ -134,6 +134,7 @@ pub enum Action {
     OpenDiff(String),
     StepFile(Step),
     StepChange(Step),
+    PointAtRow(usize),
     OnReview(ReviewAct),
     LeavePage,
     StopAgent(ChatKey, TaskId),
@@ -1736,6 +1737,7 @@ impl Desktop {
                 self.changes.open(&path);
             }
             Action::StepFile(step) => self.changes.step_file(step),
+            Action::PointAtRow(_) => {}
             Action::StepChange(step) => self.changes.step_change(step),
             Action::OnReview(act) => self.on_review(act),
             Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),

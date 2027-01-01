@@ -356,3 +356,15 @@ fn the_reset_is_told_by_how_far_away_it_is() {
     assert_eq!(told("2025-12-05T23:00:00Z", en), "Saturday 07:00");
     assert_eq!(told("2025-12-12T09:00:00Z", zh), "12/12");
 }
+
+#[test]
+fn reloading_again_before_the_answer_does_not_ask_twice() {
+    let mut running = seen_with(used(MORNING, 41.));
+    let host = running.computer.host.clone();
+    host.usage().holds();
+    running.apply(Action::ReloadUsage);
+    running.apply(Action::ReloadUsage);
+    host.usage().answers();
+    running.settle();
+    assert_eq!(host.usage().asked("claude"), [false, true]);
+}

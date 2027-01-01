@@ -243,7 +243,10 @@ fn a_relay_is_asked_about_before_using_its_quota() {
     else {
         panic!("應該先問");
     };
-    assert_eq!((count, name.as_str(), size), (1, "movie.mov", 12 * MIB));
+    assert_eq!(
+        (count, name.as_str(), size),
+        (1, "movie.mov", Some(12 * MIB))
+    );
     running.on_files(FilesAct::Answer(false));
     assert!(running.window().question.is_none());
     assert!(running.window().transfers.is_empty());
@@ -535,4 +538,84 @@ fn a_whole_folder_arrives_in_its_place() {
     assert_eq!(names, ["Photos", "README.md"]);
     let arrived = running.managed_files().contents(&there("Photos/1.txt"));
     assert_eq!(arrived.as_deref(), Some("one"));
+}
+
+fn a_folder_with(running: &Running, files: &[(&str, u64)]) -> std::path::PathBuf {
+    let folder = running.computer.folder().join("Photos");
+    std::fs::create_dir_all(folder.join("may")).expect("資料夾");
+    for (name, size) in files {
+        let file = std::fs::File::create(folder.join(name)).expect("檔案");
+        file.set_len(*size).expect("大小");
+    }
+    folder
+}
+
+#[test]
+fn a_folder_sent_over_a_relay_tells_how_much_it_is() {
+    let mut running = over_a_relay(&[]);
+    let folder = a_folder_with(&running, &[("may/1.mov", 12 * MIB), ("2.txt", 3)]);
+    running.upload(vec![folder]);
+    running.settle();
+    let Some(FilesQuestion::UseRelay { name, size, .. }) = running.window().question.clone() else {
+        panic!("應該先問");
+    };
+    assert_eq!((name.as_str(), size), ("Photos", Some(12 * MIB + 3)));
+}
+
+#[test]
+fn a_folder_from_the_host_does_not_claim_a_size_nobody_knows() {
+    let mut running = over_a_relay(&["Photos/2.txt"]);
+    running
+        .managed_files()
+        .has_large_file(&there("Photos/1.mov"), 12 * MIB);
+    running.on_files(FilesAct::Reload);
+    download(&mut running, &["Photos"]);
+    let Some(FilesQuestion::UseRelay { size, .. }) = running.window().question.clone() else {
+        panic!("應該先問");
+    };
+    assert_eq!(size, None);
+}
+
+#[test]
+fn a_file_over_the_limit_inside_a_folder_is_told_before_anything_is_sent() {
+    let mut running = Running::with_a_direct_host().showing(&["README.md"]);
+    let limit = 200 * MIB;
+    let folder = a_folder_with(&running, &[("may/1.mov", limit + 1), ("2.txt", 3)]);
+    running.upload(vec![folder]);
+    let told = running.too_large();
+    assert_eq!((told.name.as_str(), told.count), ("1.mov", 1));
+    assert_eq!((told.size, told.limit), (limit + 1, limit));
+    running.settle();
+    assert_eq!(
+        running.managed_files().names_in(&there("Photos")),
+        ["2.txt"]
+    );
+}
+
+#[test]
+fn a_file_can_be_downloaded_after_moving_to_another_folder() {
+    let mut running = Running::with_files(&["Logs/today.log", "README.md"]);
+    running.on_files(FilesAct::Go(there("Logs")));
+    running.on_files(FilesAct::Go(LEDGER.into()));
+    download(&mut running, &["Logs/today.log"]);
+    let contents = downloaded(&running, "today.log");
+    assert_eq!(contents.as_deref(), Some("Logs/today.log"));
+    let paths = vec!["/etc/passwd".to_owned()];
+    let into = running.computer.folder().join("Downloads");
+    running.on_files(FilesAct::Download { paths, into });
+    assert_eq!(running.window().transfers.len(), 1);
+}
+
+#[test]
+fn files_dropped_while_the_last_ones_are_being_checked_go_up_too() {
+    let mut running = Running::with_files(&["README.md"]);
+    let [one, two, three] =
+        ["1.txt", "2.txt", "3.txt"].map(|name| running.on_this_computer(name, name));
+    running.computer.host.holds("files.list");
+    running.upload(vec![one]);
+    running.upload(vec![two]);
+    running.upload(vec![three]);
+    running.computer.host.answers_again("files.list");
+    running.settle();
+    assert_eq!(running.listed(), ["1.txt", "2.txt", "3.txt", "README.md"]);
 }

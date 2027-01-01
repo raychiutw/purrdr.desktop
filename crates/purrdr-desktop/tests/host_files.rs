@@ -371,3 +371,17 @@ fn a_copy_that_failed_says_nothing_was_copied(cx: &mut TestAppContext) {
     assert!(shows(&mut screen, told));
     assert_ne!(copied(&mut screen).as_deref(), Some("one"));
 }
+
+#[gpui_kit::test]
+fn a_file_too_large_to_open_can_still_be_saved(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
+    let host = screen.computer.host.clone();
+    let main = screen.main;
+    host.files().is_too_large("/work/report.pdf", 41_943_040);
+    host.files().can_be_saved("/work/report.pdf", true);
+    screen.click_label(main, "Open report.pdf");
+    let told = "report.pdf, Too large to preview here (42 MB).";
+    assert!(shows(&mut screen, told));
+    assert!(!shows(&mut screen, "Open report.pdf"));
+    assert!(shows(&mut screen, "Save report.pdf"));
+}

@@ -666,3 +666,22 @@ fn whether_a_large_picture_can_be_saved_is_asked_again_when_it_was_not_told() {
     };
     assert_eq!(shown(&running, PICTURE).too_large, Some(known));
 }
+
+#[test]
+fn a_file_too_large_to_open_is_saved_where_i_said() {
+    for first in [FileAct::Look, FileAct::Open] {
+        let (mut running, host) = with_files();
+        host.files().is_too_large(REPORT, LARGE);
+        host.files().can_be_saved(REPORT, true);
+        host.managed_files().allows("/work");
+        host.managed_files().has_file(REPORT, "a large report");
+        act(&mut running, REPORT, first);
+        assert!(shown(&running, REPORT).saves_too_large());
+        let folder = TempDir::new().expect("暫存資料夾");
+        let place = folder.path().join("mine.pdf");
+        act(&mut running, REPORT, FileAct::Save(place.clone()));
+        running.settle();
+        assert_eq!(*stage(&running, REPORT), FileStage::Saved);
+        assert_eq!(fs::read(&place).expect("存好的檔案"), b"a large report");
+    }
+}

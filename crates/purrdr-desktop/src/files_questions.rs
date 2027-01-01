@@ -315,7 +315,7 @@ fn ask(
             let told = words.get(Text::SendOverRelayTold);
             Question::new(
                 title,
-                told.replace("{size}", &told_file_size(bytes)),
+                told.replace("{size}", &told_file_size(bytes.unwrap_or_default())),
                 words.get(Text::SendThroughRelay),
             )
             .or(words.get(Text::Cancel))

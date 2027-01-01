@@ -151,3 +151,17 @@ fn the_system_asking_linux_to_end_it_quits(cx: &mut TestAppContext) {
         screen.settle();
     }
 }
+
+#[gpui_kit::test]
+fn a_new_version_i_asked_about_is_told_before_an_unexpected_close(cx: &mut TestAppContext) {
+    let computer = after_a_crash();
+    computer.github.publishes([FakeRelease::new("0.2.0")]);
+    let mut screen = Screen::open_on(computer, cx);
+    let main = screen.main;
+    assert_eq!(screen.times_read(main, OFFER), 0);
+    screen.choose("Check for Updates…");
+    assert_eq!(screen.times_read(main, OFFER), 1);
+    screen.click(main, "put-off-new-version");
+    assert_eq!(screen.times_read(main, OFFER), 0);
+    assert_eq!(screen.times_read(main, CRASHED), 1);
+}

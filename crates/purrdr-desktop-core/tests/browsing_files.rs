@@ -461,3 +461,24 @@ fn a_script_is_read_in_the_editor_instead_of_quick_look() {
     assert!(running.desktop.take_files_to_open().is_empty());
     assert_eq!(running.state().editors[0].name, "deploy.sh");
 }
+
+#[test]
+fn reloading_a_folder_that_is_being_read_does_not_read_it_twice() {
+    let mut running = Running::with_files(&["old.txt"]);
+    let asked = |running: &Running| {
+        let asked = running.computer.asked();
+        ["files.list", "files.roots"].map(|kind| asked.get(kind).copied().unwrap_or_default())
+    };
+    let [listed, rooted] = asked(&running);
+    for kind in ["files.list", "files.roots"] {
+        running.computer.host.holds(kind);
+    }
+    running.on_files(FilesAct::Reload);
+    running.on_files(FilesAct::Reload);
+    running.apply(Action::ReloadHosts);
+    for kind in ["files.list", "files.roots"] {
+        running.computer.host.answers_again(kind);
+    }
+    running.settle();
+    assert_eq!(asked(&running), [listed + 1, rooted + 1]);
+}

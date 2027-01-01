@@ -502,3 +502,62 @@ fn a_diff_not_read_while_the_host_was_away_becomes_what_it_is_now() {
         assert!(!diff(&running).has_changed_since);
     }
 }
+
+#[test]
+fn a_diff_read_alone_stays_until_the_newest_arrives() {
+    let [export, tests] = edited();
+    let large = [export.too_large_with_the_others(), tests];
+    let mut running = with_panel(large.clone());
+    open_file(&mut running, EXPORT);
+    let rows = diff(&running).diff.clone();
+    let changes = running.computer.host.clone();
+    changes.changes().cannot_be_read_alone();
+    running.apply(Action::ReloadChanges);
+    assert_eq!(diff(&running).diff, rows);
+    let trouble = running.state().changes().trouble;
+    assert_eq!(trouble, Some(ChangesTrouble::Failed));
+}
+
+#[test]
+fn a_diff_read_alone_becomes_the_newest_when_reloaded() {
+    let [export, tests] = edited();
+    let mut running = with_panel([export.too_large_with_the_others(), tests.clone()]);
+    open_file(&mut running, EXPORT);
+    let newer = FakeFile::new("modified", EXPORT, "@@ -1 +1 @@\n-a\n+b\n");
+    let newer = [newer.too_large_with_the_others(), tests];
+    running.computer.host.changes().are("csv-dates", newer);
+    running.apply(Action::ReloadChanges);
+    assert_eq!(diff(&running).diff.rows().len(), 3);
+    assert!(!diff(&running).has_changed_since);
+}
+
+#[test]
+fn reloading_while_changes_are_being_read_does_not_read_them_twice() {
+    let mut running = with_panel(edited());
+    let host = running.computer.host.clone();
+    let before = times_listed(&running);
+    host.holds("git.diff");
+    running.apply(Action::ReloadChanges);
+    running.apply(Action::ReloadChanges);
+    host.answers_again("git.diff");
+    running.settle();
+    assert_eq!(times_listed(&running), before + 1);
+}
+
+#[test]
+fn the_next_and_previous_change_start_from_the_line_i_am_on() {
+    let mut running = with_panel(edited());
+    open_file(&mut running, EXPORT);
+    running.apply(Action::PointAtRow(10));
+    assert_eq!(diff(&running).at, Some(10));
+    running.apply(Action::StepChange(Step::Previous));
+    assert_eq!(diff(&running).at, Some(9));
+    running.apply(Action::PointAtRow(5));
+    running.apply(Action::StepChange(Step::Previous));
+    assert_eq!(diff(&running).at, Some(2));
+    running.apply(Action::PointAtRow(5));
+    running.apply(Action::ReloadChanges);
+    assert_eq!(diff(&running).at, Some(5));
+    running.apply(Action::PointAtRow(500));
+    assert_eq!(diff(&running).at, Some(5));
+}

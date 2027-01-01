@@ -319,3 +319,20 @@ fn the_current_result_has_an_edge_and_the_others_do_not(cx: &mut TestAppContext)
     screen.press("escape");
     assert!(!outlined(&mut screen, said));
 }
+
+#[gpui_kit::test]
+fn a_result_on_an_outside_picture_is_marked(cx: &mut TestAppContext) {
+    let text = "![The invoice chart](https://example.com/a.png)";
+    let messages = vec![
+        FakeMessage::agent("m1", text),
+        FakeMessage::agent("m2", "Another invoice"),
+    ];
+    let mut screen = reading(System::Mac, messages, cx);
+    let card = "The invoice chart, External image, not loaded";
+    screen.press("cmd-f");
+    type_in(&mut screen, "invoice");
+    assert_eq!(count(&mut screen).as_deref(), Some("2 of 2"));
+    assert!(!outlined(&mut screen, card));
+    screen.press("shift-enter");
+    assert!(outlined(&mut screen, card));
+}

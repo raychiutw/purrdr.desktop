@@ -4,7 +4,7 @@ use gpui_kit::TestAppContext;
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
-use support::{Screen, add_host, type_text};
+use support::{Screen, add_host, mentions, type_text};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const EXPORT: &str = "changed-Sources/CSVExport.swift";
@@ -435,4 +435,42 @@ fn a_diff_an_old_host_cannot_give_says_to_update(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Couldn’t Load the Diff"));
     assert!(screen.shows(main, "Update the Host Service to See Changes"));
     assert!(!screen.shows(main, "Run this on the host:"));
+}
+
+#[gpui_kit::test]
+fn a_file_moved_to_another_folder_says_which(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let moved = [
+        FakeFile::renamed("Sources/Logo.swift", "Shared/Logo.swift"),
+        FakeFile::renamed("Sources/Old.swift", "Sources/New.swift"),
+    ];
+    screen.computer.host.changes().are("csv-dates", moved);
+    screen.press("cmd-r");
+    let read = screen.read_by_screen_reader(main);
+    for expected in [
+        "Logo.swift, Renamed · was Sources/Logo.swift",
+        "New.swift, Renamed · was Old.swift",
+    ] {
+        let is_read = read.iter().any(|read| read.starts_with(expected));
+        assert!(is_read, "{expected}: {read:?}");
+    }
+    screen.click(main, "changed-Shared/Logo.swift");
+    let told = "Renamed from Sources/Logo.swift to Shared/Logo.swift.";
+    assert!(mentions(&mut screen, main, told));
+}
+
+#[gpui_kit::test]
+fn the_next_change_starts_from_the_line_i_moved_to(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Windows, cx);
+    let main = screen.main;
+    screen.click(main, EXPORT);
+    for _ in 0..8 {
+        screen.press("down");
+    }
+    screen.press("shift-f7");
+    screen.press("ctrl-shift-k");
+    type_text(&mut screen, "Why?");
+    screen.click(main, "save-comment");
+    assert!(mentions(&mut screen, main, "Your Comment · Line 42"));
 }
