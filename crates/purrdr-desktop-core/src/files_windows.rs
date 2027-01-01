@@ -881,6 +881,7 @@ impl FilesWindows {
                 {
                     let goes_on = open.measuring.is_some()
                         || open.placing.is_some()
+                        || open.asking.is_some()
                         || !open.to_measure.is_empty();
                     if !goes_on {
                         open.outcome

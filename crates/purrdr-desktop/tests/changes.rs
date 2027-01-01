@@ -465,6 +465,8 @@ fn the_next_change_starts_from_the_line_i_moved_to(cx: &mut TestAppContext) {
     let mut screen = with_panel(System::Windows, cx);
     let main = screen.main;
     screen.click(main, EXPORT);
+    screen.press("ctrl-shift-k");
+    screen.press("escape");
     for _ in 0..8 {
         screen.press("down");
     }
@@ -504,6 +506,8 @@ fn reloading_a_diff_keeps_where_i_scrolled_to(cx: &mut TestAppContext) {
     host.changes().are("csv-dates", [long(400)]);
     screen.click(main, "reload-changes");
     screen.click(main, EXPORT);
+    screen.press("shift-cmd-k");
+    screen.press("escape");
     for _ in 0..3 {
         screen.press("pagedown");
     }
