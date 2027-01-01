@@ -514,6 +514,6 @@ fn reloading_a_diff_keeps_where_i_scrolled_to(cx: &mut TestAppContext) {
     assert!(!screen.has(main, ("diff-line", 1_usize)));
     host.changes().are("csv-dates", [long(401)]);
     screen.click(main, "reload-changes");
-    assert!(screen.shows(main, "+401 −0"));
+    assert!(mentions(&mut screen, main, "+401 −0"));
     assert!(!screen.has(main, ("diff-line", 1_usize)));
 }
