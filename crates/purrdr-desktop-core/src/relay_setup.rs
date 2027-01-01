@@ -188,7 +188,10 @@ async fn older_one(
     let Some(id) = CloudflareAccountId::parse(&account.id) else {
         return Ok(None);
     };
-    let found = cloudflare.relay_service(&id).await?;
+    let mut found = cloudflare.relay_service(&id).await?;
+    if found.as_ref().is_some_and(|found| found.version.is_none()) {
+        found = cloudflare.relay_service(&id).await?;
+    }
     let Some(found) = found.filter(|found| found.has_update == Some(true)) else {
         return Ok(None);
     };

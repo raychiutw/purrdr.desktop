@@ -219,14 +219,14 @@ fn measured(path: PathBuf) -> Result<ToPlace, (String, FilesTrouble)> {
     };
     match path.metadata() {
         Ok(about) => {
-            let held = about.is_dir().then(|| held_in(&path)).flatten();
-            let (holds, held_files) = held.unzip();
+            let held = about.is_dir().then(|| held_in(&path));
+            let (holds, held_files) = held.unwrap_or_default();
             Ok(ToPlace {
                 name,
                 is_folder: about.is_dir(),
                 size: if about.is_dir() { 0 } else { about.len() },
                 holds,
-                held_files: held_files.unwrap_or_default(),
+                held_files,
                 modified_at: about
                     .modified()
                     .ok()
@@ -239,31 +239,35 @@ fn measured(path: PathBuf) -> Result<ToPlace, (String, FilesTrouble)> {
     }
 }
 
-fn held_in(folder: &Path) -> Option<(Counted, Vec<(String, u64)>)> {
-    let mut held = Counted {
-        files: 0,
-        folders: 0,
-    };
+fn held_in(folder: &Path) -> (Option<Counted>, Vec<(String, u64)>) {
+    let (mut folders, mut is_whole) = (0, true);
     let mut files = Vec::new();
     let mut waiting = vec![folder.to_owned()];
     while let Some(folder) = waiting.pop() {
-        for item in folder.read_dir().ok()? {
-            let item = item.ok()?;
-            let kind = item.file_type().ok()?;
+        let Ok(items) = folder.read_dir() else {
+            is_whole = false;
+            continue;
+        };
+        for item in items {
+            let about = item.and_then(|item| Ok((item.file_type()?, item.metadata()?.len(), item)));
+            let Ok((kind, size, item)) = about else {
+                is_whole = false;
+                continue;
+            };
             if kind.is_dir() {
-                held.folders += 1;
+                folders += 1;
                 waiting.push(item.path());
             } else if kind.is_file() {
-                held.files += 1;
-                let name = item.file_name().to_string_lossy().into_owned();
-                files.push((name, item.metadata().ok()?.len()));
-            }
-            if held.files + held.folders > MOST_COUNTED {
-                return None;
+                files.push((item.file_name().to_string_lossy().into_owned(), size));
             }
         }
     }
-    Some((held, files))
+    let held = Counted {
+        files: files.len() as u64,
+        folders,
+    };
+    is_whole &= held.files + held.folders <= MOST_COUNTED;
+    (is_whole.then_some(held), files)
 }
 
 impl ToChange {

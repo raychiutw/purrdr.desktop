@@ -879,6 +879,13 @@ impl FilesWindows {
                     && has(Capability::FolderUploads)
                     && let Some(into) = into.or(browsing.folder.clone())
                 {
+                    let goes_on = open.measuring.is_some()
+                        || open.placing.is_some()
+                        || !open.to_measure.is_empty();
+                    if !goes_on {
+                        open.outcome
+                            .take_if(|told| told.change == FileChange::Upload);
+                    }
                     open.to_measure.push_back((into, from));
                 }
             }
@@ -1416,6 +1423,7 @@ impl Open {
         }
         if self.measuring.is_none()
             && self.placing.is_none()
+            && self.asking.is_none()
             && let Some((into, paths)) = self.to_measure.pop_front()
         {
             self.measuring_is_sent = false;
@@ -1500,7 +1508,9 @@ impl Open {
         measured: Vec<Result<ToPlace, (String, FilesTrouble)>>,
         can_choose: bool,
     ) {
-        let mut outcome = FilesOutcome::of(FileChange::Upload);
+        let before = self.outcome.take();
+        let before = before.filter(|told| told.change == FileChange::Upload);
+        let mut outcome = before.unwrap_or_else(|| FilesOutcome::of(FileChange::Upload));
         let mut items = Vec::new();
         for item in measured {
             match item {

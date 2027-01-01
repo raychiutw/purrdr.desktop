@@ -9,8 +9,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, ListAlignment, ListState, Role,
-    SharedString, Window, div, list,
+    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, ListAlignment, ListOffset,
+    ListState, Role, SharedString, Window, div, list,
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
@@ -90,8 +90,13 @@ impl DiffView {
             .zip(self.shown.as_ref())
             .is_some_and(|(was, now)| same(was, now));
         if !is_same {
+            let kept = was.as_ref().and_then(|was| self.same_scroll(was));
             self.list.reset(self.rows().len());
             self.line = at;
+            if let Some(kept) = kept {
+                self.list.scroll_to(kept);
+                return;
+            }
         } else if was.and_then(|was| was.at) != at {
             self.line = at;
         } else {
@@ -100,6 +105,16 @@ impl DiffView {
         if let Some(at) = at {
             self.list.scroll_to_reveal_item(at);
         }
+    }
+
+    fn same_scroll(&self, was: &OpenDiff) -> Option<ListOffset> {
+        let now = self.shown.as_ref()?;
+        if now.file.path != was.file.path {
+            return None;
+        }
+        let top = self.list.logical_scroll_top();
+        let item_ix = now.diff.same_place(&was.diff, top.item_ix)?;
+        Some(ListOffset { item_ix, ..top })
     }
 
     fn follow_review(&mut self, cx: &mut Context<Self>) {
@@ -319,15 +334,17 @@ impl DiffView {
 
     fn changed_since(&self, words: &Words, cx: &App) -> Option<Div> {
         let shown = self.shown.as_ref()?;
-        if !shown.has_changed_since {
-            return None;
-        }
+        let title = match (shown.trouble, shown.has_changed_since) {
+            (Some(_), _) => Text::DiffNotNewest,
+            (None, true) => Text::FileChangedAgain,
+            (None, false) => return None,
+        };
         let read_at = shown.read_at?;
         let read_at = told_moment(read_at, &ZonedDateTime::now(), words.0);
         let notice = explained(
             IconName::TriangleAlert,
             theme::color(Token::StatusNeedsYou, cx),
-            words.get(Text::FileChangedAgain),
+            words.get(title),
             &words.about(Text::DiffFrom, &read_at),
             Some(read_again("show-newest-diff", Text::ReloadShort, words, cx)),
             cx,

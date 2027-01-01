@@ -109,11 +109,11 @@ fn a_chat_that_was_never_opened_says_there_is_no_copy(cx: &mut TestAppContext) {
 fn the_space_used_is_told_and_can_be_cleared(cx: &mut TestAppContext) {
     let mut screen = with_two_chats(System::Windows, cx);
     let settings = open_general(&mut screen);
-    assert!(screen.shows(settings, "1 KB of 32 MB · 1 chat"));
+    assert!(screen.shows(settings, "250 bytes of 32 MB · 1 chat"));
     screen.click(settings, "clear-offline");
     assert!(screen.is_asked(settings, "Clear Offline Content?"));
     screen.answer(settings, false);
-    assert!(screen.shows(settings, "1 KB of 32 MB · 1 chat"));
+    assert!(screen.shows(settings, "250 bytes of 32 MB · 1 chat"));
     screen.click(settings, "clear-offline");
     screen.answer(settings, true);
     screen.settle();

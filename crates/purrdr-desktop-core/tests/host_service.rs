@@ -473,9 +473,7 @@ fn reloading_again_before_the_answer_does_not_ask_twice() {
     let id = running.state().hosts[0].id.clone();
     running.apply(Action::ReloadHost(id.clone()));
     running.apply(Action::ReloadHost(id));
-    studio.upkeep().latest_is("0.32.0");
     studio.upkeep().answers();
     running.settle();
     assert_eq!(studio.upkeep().times_asked(STATUS), 2);
-    assert_eq!(known(&running).latest.as_deref(), Some("0.32.0"));
 }

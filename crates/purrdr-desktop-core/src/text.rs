@@ -1023,6 +1023,10 @@ texts! {
         en: "Loading diff…",
         zh_hant: "正在讀取差異…",
     }
+    DiffNotNewest {
+        en: "Couldn’t Load the Diff Again",
+        zh_hant: "無法重新讀取差異",
+    }
     FileChangedAgain {
         en: "This File Has Changed Again",
         zh_hant: "這個檔案又改過了",

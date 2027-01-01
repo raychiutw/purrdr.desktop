@@ -224,6 +224,27 @@ impl Diff {
         })
     }
 
+    pub fn same_place(&self, was: &Self, row: usize) -> Option<usize> {
+        let line = |row: &DiffRow| match row {
+            DiffRow::Line(line) => Some(line.clone()),
+            DiffRow::Section { .. } => None,
+        };
+        let was = was.rows().get(row..)?.iter().find_map(line)?;
+        let here = self.rows().iter().enumerate();
+        let here = here.filter_map(|(index, row)| match row {
+            DiffRow::Line(line) if line.kind == was.kind && line.text == was.text => {
+                Some((index, line.number()))
+            }
+            _ => None,
+        });
+        let moved = |number: Option<u32>| {
+            let was = was.number().unwrap_or_default();
+            number.unwrap_or_default().abs_diff(was)
+        };
+        here.min_by_key(|(_, number)| moved(*number))
+            .map(|(index, _)| index)
+    }
+
     fn change_starts(&self) -> Vec<usize> {
         let is_change =
             |row: &DiffRow| matches!(row, DiffRow::Line(line) if line.kind != LineKind::Same);
@@ -339,6 +360,21 @@ struct Opened {
     has_changed_since: bool,
     at: Option<usize>,
     becomes_newest: bool,
+    trouble: Option<ChangesTrouble>,
+}
+
+impl Opened {
+    fn kept_at(&self, newest: &Diff) -> Option<usize> {
+        let at = self.at?;
+        if self.diff == *newest {
+            return Some(at);
+        }
+        newest.same_place(&self.diff, at)
+    }
+
+    fn has_content(&self) -> bool {
+        !matches!(self.diff, Diff::Reading | Diff::Failed(_))
+    }
 }
 
 struct Seen {
@@ -417,6 +453,7 @@ impl Seen {
             has_changed_since: false,
             at: read.diff.change_starts().first().copied(),
             becomes_newest: false,
+            trouble: None,
         });
     }
 
@@ -452,7 +489,7 @@ impl Seen {
             return;
         };
         let path = opened.file.path.clone();
-        let has_nothing_to_keep = matches!(opened.diff, Diff::Reading | Diff::Failed(_));
+        let has_nothing_to_keep = !opened.has_content();
         let place = self.place();
         if std::mem::take(&mut self.wants_newest) || has_nothing_to_keep {
             if !has_nothing_to_keep && self.reads_newest_alone(place) {
@@ -463,10 +500,7 @@ impl Seen {
                     let was = self.opened.take();
                     self.open(index);
                     if let Some((opened, was)) = self.opened.as_mut().zip(was) {
-                        let starts = opened.diff.change_starts();
-                        let is_same = was.diff == opened.diff;
-                        let kept = was.at.filter(|at| is_same || starts.contains(at));
-                        opened.at = kept.or(opened.at);
+                        opened.at = was.kept_at(&opened.diff).or(opened.at);
                     }
                 }
                 None => {
@@ -556,12 +590,13 @@ impl Seen {
             Ok(None) => Diff::Gone,
             Err(error) => Diff::Failed(error.into()),
         };
-        let has_content = !matches!(opened.diff, Diff::Reading | Diff::Failed(_));
+        let has_content = opened.has_content();
         let becomes_newest = std::mem::take(&mut opened.becomes_newest);
         if has_content && let Diff::Failed(trouble) = diff {
-            self.trouble = Some(trouble);
+            opened.trouble = Some(trouble);
             return;
         }
+        opened.trouble = None;
         if has_content && !becomes_newest {
             opened.has_changed_since = opened.diff != diff;
             if !opened.has_changed_since {
@@ -570,7 +605,8 @@ impl Seen {
             return;
         }
         if opened.diff != diff {
-            opened.at = diff.change_starts().first().copied();
+            let first = diff.change_starts().first().copied();
+            opened.at = opened.kept_at(&diff).or(first);
         }
         opened.file.lines = diff.count();
         opened.has_changed_since = false;
@@ -676,6 +712,9 @@ impl ChangesBook {
         if let Some(seen) = &mut self.seen {
             seen.is_due |= !seen.is_reading;
             seen.wants_newest = true;
+            if !seen.was_connected && seen.read_at.is_some() {
+                seen.trouble = Some(ChangesTrouble::LineLost);
+            }
         }
     }
 
@@ -749,7 +788,10 @@ impl ChangesBook {
             file: opened.file.clone(),
             diff: opened.diff.clone(),
             read_at: opened.read_at,
-            trouble: None,
+            trouble: opened
+                .trouble
+                .or(seen.trouble)
+                .filter(|_| opened.has_content()),
             has_changed_since: opened.has_changed_since,
             at: opened.at,
             has_previous: seen.beside(Step::Previous).is_some(),

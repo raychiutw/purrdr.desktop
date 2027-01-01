@@ -297,6 +297,20 @@ fn outlined(screen: &mut Screen, label: &str) -> bool {
     })
 }
 
+fn filled(screen: &mut Screen, label: &str) -> Vec<gpui_kit::Background> {
+    let main = screen.main;
+    screen.step(main, |window, _| {
+        let shown = window.find_by_label(label).bounds();
+        let shown = shown.scale(window.scale_factor());
+        let quads = window.painted_quads().into_iter();
+        let inside = quads.filter(|quad| {
+            shown.contains(&quad.bounds.center()) && quad.bounds.size.width < shown.size.width / 2.
+        });
+        let filled = inside.filter(|quad| !quad.background.is_transparent());
+        filled.map(|quad| quad.background).collect()
+    })
+}
+
 #[gpui_kit::test]
 fn the_current_result_has_an_edge_and_the_others_do_not(cx: &mut TestAppContext) {
     let messages = vec![
@@ -332,7 +346,12 @@ fn a_result_on_an_outside_picture_is_marked(cx: &mut TestAppContext) {
     screen.press("cmd-f");
     type_in(&mut screen, "invoice");
     assert_eq!(count(&mut screen).as_deref(), Some("2 of 2"));
-    assert!(!outlined(&mut screen, card));
+    let other = filled(&mut screen, card);
+    assert!(!other.is_empty());
     screen.press("shift-enter");
-    assert!(outlined(&mut screen, card));
+    let current = filled(&mut screen, card);
+    assert!(!current.is_empty());
+    assert_ne!(other, current);
+    screen.press("escape");
+    assert!(filled(&mut screen, card).is_empty());
 }

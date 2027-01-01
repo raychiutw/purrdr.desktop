@@ -471,8 +471,12 @@ fn the_next_change_starts_from_the_line_i_moved_to(cx: &mut TestAppContext) {
     screen.press("shift-f7");
     screen.press("ctrl-shift-k");
     type_text(&mut screen, "Why?");
-    screen.click(main, "save-comment");
-    assert!(mentions(&mut screen, main, "Your Comment · Line 42"));
+    screen.press("ctrl-enter");
+    let read = screen.read_by_screen_reader(main);
+    assert!(
+        read.contains(&"Your Comment · Line 42".to_owned()),
+        "{read:?}"
+    );
 }
 
 #[gpui_kit::test]

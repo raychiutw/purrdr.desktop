@@ -588,8 +588,10 @@ fn a_file_over_the_limit_inside_a_folder_is_told_before_anything_is_sent() {
     running.settle();
     assert_eq!(
         running.managed_files().names_in(&there("Photos")),
-        ["2.txt"]
+        ["2.txt", "may"]
     );
+    let may = running.managed_files().names_in(&there("Photos/may"));
+    assert_eq!(may, [""; 0]);
 }
 
 #[test]

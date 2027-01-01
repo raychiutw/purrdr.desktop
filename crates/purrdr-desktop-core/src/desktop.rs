@@ -4760,7 +4760,7 @@ impl Desktop {
     fn reload_host(&mut self, host: &HostId) {
         self.upkeep.read_again(host);
         self.files_windows.reload(host);
-        self.shells.read_again(host);
+        self.shells.reload(host);
         for work in self.hosts.reload(host) {
             self.runner.start(work);
         }
