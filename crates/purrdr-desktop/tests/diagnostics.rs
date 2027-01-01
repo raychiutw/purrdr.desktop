@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::TestAppContext;
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{Computer, FakeRelease};
-use support::{Screen, add_host};
+use support::{Notices, Screen, add_host, check_for_updates};
 
 const CRASHED: &str = "Purrdr Closed Unexpectedly";
 const OFFER: &str = "Version 0.2.0 Is Available";
@@ -152,16 +152,30 @@ fn the_system_asking_linux_to_end_it_quits(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
-fn a_new_version_i_asked_about_is_told_before_an_unexpected_close(cx: &mut TestAppContext) {
+fn is_told_of_the_new_version_first(system: System, cx: &mut TestAppContext) {
     let computer = after_a_crash();
     computer.github.publishes([FakeRelease::new("0.2.0")]);
-    let mut screen = Screen::open_on(computer, cx);
+    let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
     let main = screen.main;
     assert_eq!(screen.times_read(main, OFFER), 0);
-    screen.choose("Check for Updates…");
+    check_for_updates(&mut screen);
     assert_eq!(screen.times_read(main, OFFER), 1);
     screen.click(main, "put-off-new-version");
     assert_eq!(screen.times_read(main, OFFER), 0);
     assert_eq!(screen.times_read(main, CRASHED), 1);
+}
+
+#[gpui_kit::test]
+fn a_new_version_i_asked_about_is_told_before_an_unexpected_close(cx: &mut TestAppContext) {
+    is_told_of_the_new_version_first(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn windows_tells_of_the_new_version_i_asked_about_first(cx: &mut TestAppContext) {
+    is_told_of_the_new_version_first(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn linux_tells_of_the_new_version_i_asked_about_first(cx: &mut TestAppContext) {
+    is_told_of_the_new_version_first(System::Linux, cx);
 }

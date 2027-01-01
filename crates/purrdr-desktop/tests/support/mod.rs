@@ -119,6 +119,17 @@ pub fn open_host_page(screen: &mut Screen) -> AnyWindowHandle {
     settings
 }
 
+pub fn check_for_updates(screen: &mut Screen) {
+    let main = screen.main;
+    let mut actions = purrdr_desktop::COMMANDS
+        .iter()
+        .filter_map(|command| command.action());
+    let check = actions.find(|action| action.name() == "purrdr::CheckForUpdates");
+    screen.step(main, |window, cx| {
+        window.dispatch_action(check.expect("檢查更新"), cx);
+    });
+}
+
 pub fn type_text(screen: &mut Screen, text: &str) {
     let window = screen.other_window().unwrap_or(screen.main);
     screen.cx.simulate_input(window, text);
