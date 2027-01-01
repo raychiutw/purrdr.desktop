@@ -27,7 +27,7 @@ env:
     desktop-file-utils
 
 # 一次只占一台 runner:先 check，平台再照順序一個接一個(max-parallel: 1)，前一個失敗就不跑後面的。
-# 往整合分支的 PR 只跑 Linux，其他一律跑全平台。
+# 往整合分支的 PR 只跑 Linux，其他一律跑全平台。結構由 scripts/tests/ci-workflow-test.sh 檢查。
 jobs:
   check:
     name: 格式、lint 與第三方授權
@@ -37,6 +37,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: 色票與 App 一致
         run: scripts/palette.sh check
+      - name: CI 的結構
+        run: scripts/tests/ci-workflow-test.sh
       - name: 安裝系統相依套件
         run: |
           sudo apt-get update
