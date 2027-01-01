@@ -543,9 +543,8 @@ fn stopping_and_having_stopped_are_told_in_a_card(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_chat_that_was_removed_on_the_host_is_not_tried_again(cx: &mut TestAppContext) {
-    let mut screen = with_two_sources(cx);
+    let mut screen = can_do(&["read", "send"], cx);
     let main = screen.main;
-    screen.click_label(main, LEDGER);
     screen.computer.host.shows_elsewhere([]);
     screen.settle();
     screen.computer.finish_retries();

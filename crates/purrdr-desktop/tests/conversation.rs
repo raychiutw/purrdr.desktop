@@ -413,6 +413,7 @@ fn what_i_said_takes_the_width_it_needs_up_to_a_limit(cx: &mut TestAppContext) {
         ],
         cx,
     );
+    screen.resize_to(1080., 1400.);
     let word = bounds(&mut screen, "You: Hi");
     let short = bounds(&mut screen, "You: Do the first one");
     assert_eq!(short.size.height, word.size.height);
