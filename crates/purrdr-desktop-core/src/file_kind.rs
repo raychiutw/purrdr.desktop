@@ -45,10 +45,6 @@ impl HostPath {
         is_undrawable_picture(&self.path)
     }
 
-    pub(crate) fn is_picture(&self) -> bool {
-        self.kind() == FileKind::Picture || self.is_undrawable_picture()
-    }
-
     pub fn is_photo_from_a_phone(&self) -> bool {
         matches!(&*extension(&self.path), "heic" | "heif")
     }
@@ -79,6 +75,19 @@ pub enum FileKind {
 impl FileKind {
     pub fn is_only_saved(self) -> bool {
         matches!(self, Self::Program | Self::Other)
+    }
+
+    pub fn may_be_text(self) -> bool {
+        match self {
+            Self::WebPage | Self::Text | Self::Table | Self::Program | Self::Other => true,
+            Self::Picture
+            | Self::UndrawablePicture
+            | Self::Video
+            | Self::Audio
+            | Self::Pdf
+            | Self::Document
+            | Self::Archive => false,
+        }
     }
 
     pub fn of(path: &str) -> Self {

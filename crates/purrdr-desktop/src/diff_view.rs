@@ -123,9 +123,14 @@ impl DiffView {
             editing.at.map(|at| (at, editing.id))
         };
         if let Some((at, _)) = place(&self.review).filter(|now| place(&was) != Some(*now)) {
-            self.line = Some(at);
             self.list.scroll_to_reveal_item(at);
+            self.point_at(at, cx);
         }
+    }
+
+    fn point_at(&mut self, row: usize, cx: &mut Context<Self>) {
+        self.line = Some(row);
+        app::apply_later(Action::PointAtRow(row), cx);
     }
 
     pub fn comment_here(&mut self, cx: &mut Context<Self>) {
@@ -181,7 +186,7 @@ impl DiffView {
             (Some(at), Step::Previous) => (0..at).rev().find(is_line),
         };
         if let Some(next) = next {
-            self.line = Some(next);
+            self.point_at(next, cx);
             self.list.scroll_to_reveal_item(next);
             cx.notify();
         }
@@ -256,10 +261,13 @@ impl DiffView {
             Diff::Unchanged => {
                 let told = match &file.kind {
                     ChangeKind::Renamed { from } => {
-                        let from = from.rsplit('/').next().unwrap_or(from);
+                        let (from, to) = match file.old_name() {
+                            Some(name) => (name, file.name()),
+                            None => (from.as_str(), file.path.as_str()),
+                        };
                         let told = words.get(Text::RenamedFromTo);
                         told.replace("{from}", &one_line(from))
-                            .replace("{to}", &one_line(file.name()))
+                            .replace("{to}", &one_line(to))
                     }
                     _ => words.get(Text::NoTextChangesTold).to_owned(),
                 };

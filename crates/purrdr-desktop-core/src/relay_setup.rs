@@ -154,6 +154,9 @@ impl ToSetUp {
                     is_automatic: false,
                 };
                 let step = |step: RelayDeployStep| report(SetupNews::Step(step.into()));
+                if let Some(older) = older_one(account.as_ref(), cloudflare, &step).await? {
+                    return Ok(SetupNews::Ready(older));
+                }
                 let deployed = match cloudflare.deploy_relay(&how, step).await {
                     Err(CloudflareError::OutcomeUnknown) => {
                         report(SetupNews::LooksAgain);
@@ -166,6 +169,36 @@ impl ToSetUp {
             ForRelay::At(address) => sees(address, cloudflare).await.map(SetupNews::Ready),
         }
     }
+}
+
+async fn older_one(
+    account: Option<&RelayAccount>,
+    cloudflare: &Cloudflare,
+    step: &impl Fn(RelayDeployStep),
+) -> Result<Option<ReadyRelay>, RelayTrouble> {
+    step(RelayDeployStep::CheckingToken);
+    let token = cloudflare.check_token().await?;
+    step(RelayDeployStep::FindingAccount);
+    let mut accounts = cloudflare.accounts().await?;
+    let account = match account {
+        Some(account) => account.clone(),
+        None if accounts.len() == 1 => accounts.remove(0).into(),
+        None => return Ok(None),
+    };
+    let Some(id) = CloudflareAccountId::parse(&account.id) else {
+        return Ok(None);
+    };
+    let found = cloudflare.relay_service(&id).await?;
+    let Some(found) = found.filter(|found| found.has_update == Some(true)) else {
+        return Ok(None);
+    };
+    Ok(found.address.map(|address| ReadyRelay {
+        address,
+        version: found.version,
+        account,
+        expires_at: moment(token.expires_at.as_deref()),
+        was_there: true,
+    }))
 }
 
 async fn deployed_as(

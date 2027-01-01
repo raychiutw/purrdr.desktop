@@ -137,6 +137,12 @@ impl Browsing {
         }
     }
 
+    pub fn reload_if_idle(&mut self) {
+        if !self.is_loading() {
+            self.reload();
+        }
+    }
+
     pub fn load_more(&mut self) {
         if self.reading.is_none()
             && let Some((folder, more)) = self.folder.as_ref().zip(self.more.clone())

@@ -126,6 +126,11 @@ impl ToolsUpkeep {
         self.is_checking = true;
     }
 
+    pub(crate) fn ask_unless_under_way(&mut self) {
+        self.now.ask_unless_under_way();
+        self.is_checking = true;
+    }
+
     pub(crate) fn read(&mut self, read: Result<Vec<ToolOnHost>, UpkeepTrouble>) {
         let paired = |tools: &Self| {
             let tool = tools.tool(tools.pairs_again.as_ref()?)?;

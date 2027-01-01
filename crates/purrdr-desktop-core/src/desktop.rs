@@ -95,14 +95,14 @@ use crate::{
     NetworkTraffic, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewFolderAct, NewInSource,
     NewItem, NewItemAct, NewItems, NewVersion, NewWorktree, NotOnRelay, NotSent, NoteAct,
     NoteNumber, Notification, NotificationKind, NotificationPermission, NotificationTag,
-    OfflineContent, OpenDiff, Outgoing, OutgoingId, OutgoingStatus, OutputShown, Page, PageAct,
-    PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct,
-    RelayFarewell, RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard,
-    RequestKey, RequestNotice, Review, ReviewAct, ReviewBlocked, SecretFinding, Services,
-    SettingsPage, SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct,
-    SourceTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
-    TerminalColors, TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor,
-    TextSize, ThisComputer, ToAttach, ToolOnHost, ToolStanding, TrafficAct, Typed, Update, Updates,
+    OfflineContent, OpenDiff, Outgoing, OutgoingId, OutgoingStatus, Page, PageAct, PairingFailure,
+    PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct, RelayFarewell,
+    RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard, RequestKey,
+    RequestNotice, Review, ReviewAct, ReviewBlocked, SecretFinding, Services, SettingsPage,
+    SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, SourceTrouble, Step,
+    TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalColors,
+    TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor, TextSize,
+    ThisComputer, ToAttach, ToolOnHost, ToolStanding, TrafficAct, Typed, Update, Updates,
     UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged,
     WindowEnd, WindowPlacement, WorkToStop, WorkflowId, WorktreeAct,
 };
@@ -1737,7 +1737,7 @@ impl Desktop {
                 self.changes.open(&path);
             }
             Action::StepFile(step) => self.changes.step_file(step),
-            Action::PointAtRow(_) => {}
+            Action::PointAtRow(row) => self.changes.point_at(row),
             Action::StepChange(step) => self.changes.step_change(step),
             Action::OnReview(act) => self.on_review(act),
             Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),
@@ -1814,6 +1814,7 @@ impl Desktop {
                 self.check_version();
             }
             Action::PutOffNewVersion => {
+                self.dismiss_version_check();
                 if let Some(offered) = self.state.new_version.take() {
                     self.state.put_off_version = Some(offered.version);
                 }
@@ -2446,7 +2447,7 @@ impl Desktop {
                     self.hosts.read_again(&Reader::Page(viewer.clone()), host);
                 }
             }
-            Some(Page::Output(output)) => output.shown = OutputShown::Loading,
+            Some(Page::Output(output)) => output.read_again(),
             Some(Page::Workflow(_)) | None => {}
         }
     }

@@ -380,7 +380,7 @@ impl Relays {
                 }
             }
             RelayAct::TryAgain => return self.go().into_iter().collect(),
-            RelayAct::LetUse(host) => self.open_on_host(host, now),
+            RelayAct::LetUse(host) => self.open_on_host(host, hosts, now),
             RelayAct::CheckHost => {
                 if let Some(on_host) = &mut self.on_host {
                     on_host.shown.stage = RelayOnHostStage::Waiting;
@@ -391,7 +391,7 @@ impl Relays {
             }
             RelayAct::MakeNewCode => {
                 if let Some(on_host) = self.on_host.take() {
-                    self.open_on_host(on_host.shown.host, now);
+                    self.open_on_host(on_host.shown.host, hosts, now);
                 }
             }
             RelayAct::DeleteToken(address) | RelayAct::Remove(address)
@@ -848,7 +848,7 @@ impl Relays {
         noticed.map(|(account, _)| account).collect()
     }
 
-    fn open_on_host(&mut self, host: Option<HostId>, now: Timestamp) {
+    fn open_on_host(&mut self, host: Option<HostId>, hosts: &[Host], now: Timestamp) {
         let ready = self.setup.as_ref().and_then(|setup| match &setup.stage {
             RelaySetupStage::Ready { address, .. } => Some(address.clone()),
             _ => None,
@@ -859,16 +859,21 @@ impl Relays {
         let Ok(code) = RelaySetupCode::new(&relay) else {
             return;
         };
+        let mut read_only = hosts.iter().filter(|host| host.read_only);
+        let is_read_only = read_only.any(|read_only| Some(&read_only.id) == host.as_ref());
         self.last += 1;
         self.on_host = Some(OnHost {
             number: self.last,
-            is_due: host.is_some(),
+            is_due: host.is_some() && !is_read_only,
             may_join: false,
             is_joining: false,
             shown: RelayOnHost {
                 relay,
                 host,
-                stage: RelayOnHostStage::Waiting,
+                stage: match is_read_only {
+                    true => RelayOnHostStage::NotAdded(NotOnRelay::ReadOnly),
+                    false => RelayOnHostStage::Waiting,
+                },
                 replaces_another: false,
                 is_newly_added: false,
                 code: Typed::new(code.to_secret_string()),

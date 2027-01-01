@@ -170,7 +170,7 @@ impl RelayQuotas {
 
     pub fn read_all_again(&mut self) {
         for kept in self.kept.values_mut() {
-            kept.is_asked = true;
+            kept.is_asked |= !kept.is_under_way;
         }
     }
 

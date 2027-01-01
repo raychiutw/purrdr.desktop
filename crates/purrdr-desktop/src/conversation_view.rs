@@ -33,8 +33,8 @@ use purrdr_desktop_core::{
     Formula, Hit, HitPlace, Host, HostCommand, HostPath, HostPicture, HostStatus, HostTrouble,
     Language, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId, SourceTrouble,
     State, StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct,
-    Viewer, WorkState, formulas_in, images, opens_outside, path_in_link, told_moment, told_time,
-    without_formula_marks, without_path_links,
+    Viewer, WorkState, formulas_in, images, opens_outside, path_in_link, told_moment,
+    told_moment_in_a_sentence, told_time, without_formula_marks, without_path_links,
 };
 
 use crate::attachments_view::takes_drops;
@@ -45,7 +45,7 @@ use crate::drawings::{DrawLook, Drawings, HasDrawings, Sharpness};
 use crate::file_card::{self, Undrawable, file_card};
 use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
 use crate::formulas::Formulas;
-use crate::host_status::{about_herdr, moment_in_a_sentence, told};
+use crate::host_status::{about_herdr, told};
 use crate::keys::{CloseFinding, FindAfter, FindBefore, KeepComposing};
 use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_chat_view::mode_told;
@@ -569,7 +569,10 @@ impl ConversationView {
             RowContent::Pictures(pictures) => self
                 .pictures(pictures, &row.id, false, cx)
                 .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
-            RowContent::OutsidePicture(picture) => outside_picture(&id, picture, &words, cx),
+            RowContent::OutsidePicture(picture) => {
+                let marks = marks(&picture.told, finding, &row.id, HitPlace::Text);
+                outside_picture(&id, picture, &marks, &words, cx)
+            }
             RowContent::UndrawablePicture(picture) => {
                 let card = self.chat.as_ref().map(|chat| {
                     let file = HostPath::new(chat.host(), picture.path.clone());
@@ -1425,7 +1428,7 @@ fn banner(
             .on_click(move |_, _, cx| source.act(PageAct::ReadAgain, cx))
     };
     let since = |at: Option<Timestamp>, text: Text| {
-        let time = moment_in_a_sentence(at?, &ZonedDateTime::now(), words);
+        let time = told_moment_in_a_sentence(at?, &ZonedDateTime::now(), words.0);
         Some(words.get(text).replace("{time}", &time))
     };
     let copy = |text| {
@@ -1868,7 +1871,7 @@ fn sized(text: Pixels, size: TextSize) -> Pixels {
     text * (f32::from(size.percent()) / 100.)
 }
 
-fn marked(
+pub fn marked(
     text: SelectableText,
     colors: Vec<(Range<usize>, HighlightStyle)>,
     marks: &[HitMark],

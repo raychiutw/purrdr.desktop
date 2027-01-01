@@ -1,4 +1,5 @@
 use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
@@ -10,7 +11,9 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::{ButtonLook as _, edged};
+use crate::conversation_view::marked;
 use crate::file_card;
+use crate::find_bar::HitMark;
 use crate::parts::{Command, UPDATE, Words, labelled, small_note, small_status};
 use crate::pictures::Look;
 use crate::system::habits;
@@ -239,8 +242,7 @@ pub fn told_trouble(trouble: FileTrouble, words: &Words) -> String {
 pub fn told_too_large(known: &HostFile, words: &Words, cx: &App) -> Vec<String> {
     let size = known.too_large.and_then(|too_large| too_large.size);
     let preview = told_trouble(FileTrouble::TooLarge { size }, words);
-    let can_save = known.too_large.and_then(|too_large| too_large.can_save);
-    let limit = known.over_the_limit().filter(|_| can_save == Some(true));
+    let limit = known.is_over_the_limit_to_save();
     let came_of_it = match &known.stage {
         FileStage::Reading(_) => file_card::progress(known, words).map(|(_, told)| told),
         FileStage::Saved => Some(words.get(Text::FileSaved).to_owned()),
@@ -380,6 +382,7 @@ pub fn not_kept(id: &SharedString, name: &str, icon: Icon, words: &Words, cx: &A
 pub fn outside_picture(
     id: &SharedString,
     picture: &OutsidePicture,
+    marks: &[HitMark],
     words: &Words,
     cx: &App,
 ) -> AnyElement {
@@ -393,6 +396,9 @@ pub fn outside_picture(
     let (title, told) = (title.to_owned(), words.get(told));
     let label = format!("{title}, {told}");
     let quiet = cx.theme().muted_foreground;
+    let title = SelectableText::new(SharedString::from(format!("{id}-title")), title);
+    let marks = if picture.told.is_empty() { &[] } else { marks };
+    let title = marked(title.in_paint_order(), Vec::new(), marks, false, cx);
     labelled(id.clone(), Role::Group, label.into())
         .flex()
         .items_center()
@@ -404,7 +410,7 @@ pub fn outside_picture(
         .bg(theme::color(Token::SurfaceRaised, cx))
         .child(Icon::new(IconName::Globe).small().text_color(quiet))
         .child(
-            v_flex().min_w_0().child(SharedString::from(title)).child(
+            v_flex().min_w_0().child(title).child(
                 div()
                     .text_size(layout::SMALL_TEXT)
                     .text_color(quiet)

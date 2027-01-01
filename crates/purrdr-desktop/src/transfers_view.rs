@@ -238,7 +238,7 @@ fn not_finished(shown: &FilesWindow, failed: &[&Transfer], words: &Words, cx: &A
     let ids: Vec<_> = failed.iter().map(|kept| kept.id).collect();
     let again = failed.iter().copied().filter(|kept| kept.can_try_again());
     let (refused, allowed): (Vec<&Transfer>, Vec<&Transfer>) =
-        again.partition(|kept| shown.is_read_only && kept.is_upload);
+        again.partition(|kept| !shown.may_send(kept));
     let is_refused = allowed.is_empty();
     let again = if is_refused { &refused } else { &allowed };
     let again: Vec<_> = again.iter().map(|kept| kept.id).collect();
@@ -295,12 +295,7 @@ fn not_finished(shown: &FilesWindow, failed: &[&Transfer], words: &Words, cx: &A
                 .child(why),
         )
     });
-    let was_cut_off = failed.iter().any(|kept| {
-        let stopped = [FilesTrouble::Offline, FilesTrouble::Interrupted];
-        kept.is_upload
-            && (!kept.is_folder || kept.arrives_whole)
-            && matches!(kept.status, TransferStatus::Failed(why) if stopped.contains(&why))
-    });
+    let was_cut_off = failed.iter().any(|kept| kept.left_nothing_behind());
     let left = if failed.iter().any(|kept| kept.may_leave_a_part()) {
         Some(Text::UploadMayLeaveAPart)
     } else if was_not_replaced(failed) {
@@ -308,9 +303,7 @@ fn not_finished(shown: &FilesWindow, failed: &[&Transfer], words: &Words, cx: &A
     } else {
         was_cut_off.then_some(Text::UploadLeftNothing)
     };
-    let part_was_removed = failed
-        .iter()
-        .any(|kept| !kept.is_upload && !kept.is_folder && kept.done > 0 && kept.done < kept.total);
+    let part_was_removed = failed.iter().any(|kept| kept.had_its_part_removed());
     let is_unsure = failed.iter().any(|kept| kept.is_unsure());
     let notes = [
         left,
@@ -389,6 +382,10 @@ fn finished(host: &HostId, done: &[&Transfer], words: &Words, cx: &App) -> Div {
             TransferStatus::Done { left_out, .. } => left_out.as_slice(),
             _ => &[],
         };
+        let (mark, color) = match missing.is_empty() {
+            true => (IconName::Check, Token::AccentText),
+            false => (IconName::TriangleAlert, Token::StatusNeedsYou),
+        };
         let missing = missing.iter();
         let missing = missing.map(|item| format!("{} · {}", item.name, why(item.trouble, words)));
         let left_out: Vec<_> = left_out.into_iter().chain(missing).collect();
@@ -406,10 +403,10 @@ fn finished(host: &HostId, done: &[&Transfer], words: &Words, cx: &App) -> Div {
         .items_center()
         .gap(layout::GAP)
         .child(
-            Icon::new(IconName::Check)
+            Icon::new(mark)
                 .small()
                 .flex_none()
-                .text_color(theme::color(Token::AccentText, cx)),
+                .text_color(theme::color(color, cx)),
         )
         .child(
             v_flex()

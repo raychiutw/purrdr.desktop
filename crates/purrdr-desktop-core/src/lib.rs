@@ -171,7 +171,8 @@ pub use chat_panel::{PANEL_WIDTH_STEP, PANEL_WIDTHS, PanelPlace, PanelSection};
 pub use chat_usage::{ChatContext, ChatPlan, ChatUsage, ContextShare, told_tokens};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{
-    Chat, ChatKey, ChatSort, ChatStatus, Step, told_file_time, told_moment, told_time,
+    Chat, ChatKey, ChatSort, ChatStatus, Step, told_file_time, told_moment,
+    told_moment_in_a_sentence, told_time,
 };
 pub use clean::{cut_to, one_line, opens_outside};
 pub use cloudflare::{CloudflareDoor, RelayVersion};
@@ -244,7 +245,6 @@ pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };
 pub use offline::{NoOfflineCopy, OfflineContent, OfflineNews};
-pub use offline_files::told_size;
 pub use only_one::{AlreadyOpen, AskedTo, OnlyOne, OpenedAgain};
 pub use opened_links::{LinkNotice, LinkedHost};
 pub use opening::{FileToOpen, OpenHow, OpensAs};
@@ -253,8 +253,8 @@ pub use outbox::{
     StopTold, Stopping,
 };
 pub use pages::{
-    AgentPage, OutputPage, OutputShown, OutputState, Page, PageAct, Work, WorkState, WorkflowPage,
-    WorkflowShown,
+    AgentPage, OutputPage, OutputShown, OutputState, Page, PageAct, PhaseState, Work, WorkState,
+    WorkflowPage, WorkflowShown,
 };
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
@@ -313,13 +313,16 @@ pub use terminal_screen::{
     Cursor, CursorShape, ScreenLetter, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
 pub use text::{Text, listed, listed_in_a_sentence, what_works_without_the_host};
-pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingAs, TextEditor};
+pub use text_editor::{
+    EditorAct, EditorAnswer, EditorId, EditorQuestion, LastSave, SavingAs, TextEditor,
+};
 pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;
 pub use tools_here::{FirstStep, ToolHere, ToolsHere};
 pub use tools_upkeep::{PairingCommands, ToolOnHost, ToolStanding, ToolsUpkeep};
 pub use traffic::{
     DayTraffic, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod, told_bytes, told_date,
+    told_whole_date,
 };
 pub use transfers::{Transfer, TransferId, TransferStatus};
 pub use typed::Typed;

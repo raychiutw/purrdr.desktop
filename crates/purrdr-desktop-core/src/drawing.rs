@@ -1,3 +1,4 @@
+use std::fmt;
 use std::num::NonZero;
 use std::sync::{Condvar, Mutex, PoisonError, mpsc};
 use std::thread;
@@ -38,17 +39,29 @@ const TIME_TO_WAIT: Duration = Duration::from_secs(60);
 const MOST_AT_ONCE: usize = 4;
 const STACK: usize = 16 * 1024 * 1024;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Drawable {
     Diagram(String),
     Formula(Formula),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Drawing {
     pub svg: String,
     pub size: Option<(f32, f32)>,
     pub baseline: f32,
+}
+
+impl fmt::Debug for Drawable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Drawable(..)")
+    }
+}
+
+impl fmt::Debug for Drawing {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Drawing(..)")
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

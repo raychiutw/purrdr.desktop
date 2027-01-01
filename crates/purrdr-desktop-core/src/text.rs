@@ -23,6 +23,14 @@ macro_rules! texts {
 }
 
 texts! {
+    TodayInASentence {
+        en: "today",
+        zh_hant: "今天",
+    }
+    YesterdayInASentence {
+        en: "yesterday",
+        zh_hant: "昨天",
+    }
     Today {
         en: "Today",
         zh_hant: "今天",
@@ -630,6 +638,10 @@ texts! {
     OutputEnds {
         en: "Ended. The full output appears here when it arrives.",
         zh_hant: "已結束。完整輸出送到後會顯示在這裡。",
+    }
+    OutputNotNewest {
+        en: "Couldn’t load the output again. This is what was read before.",
+        zh_hant: "無法重新讀取輸出，這是先前讀到的內容。",
     }
     OutputBehind {
         en: "Couldn’t load the latest output. Trying again…",
@@ -4402,10 +4414,6 @@ texts! {
     ShowInExplorer {
         en: "Show in File Explorer",
         zh_hant: "在檔案總管中顯示",
-    }
-    ShowInFiles {
-        en: "Show in Files",
-        zh_hant: "在檔案管理員中顯示",
     }
     LogNotSaved {
         en: "The Diagnostic Log Wasn’t Saved",
@@ -8327,6 +8335,10 @@ texts! {
         en: "It’s {size}. Sending it through the relay uses part of your Cloudflare account’s free quota.",
         zh_hant: "大小為 {size}。經中繼傳送會用掉一部分你 Cloudflare 帳號的免費額度。",
     }
+    SendUnknownOverRelayTold {
+        en: "Its size isn’t known until it’s sent. Sending it through the relay uses part of your Cloudflare account’s free quota.",
+        zh_hant: "傳送前無法得知大小。經中繼傳送會用掉一部分你 Cloudflare 帳號的免費額度。",
+    }
     FilesStillTransferring {
         en: "Files Are Still Transferring ({count})",
         zh_hant: "還有 {count} 個檔案正在傳輸",
@@ -9002,10 +9014,6 @@ texts! {
     ZoomOut {
         en: "Zoom Out",
         zh_hant: "縮小",
-    }
-    FitInWindow {
-        en: "Fit in Window",
-        zh_hant: "符合視窗大小",
     }
     PlaceAmong {
         en: "{number} of {count}",

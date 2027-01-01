@@ -133,6 +133,17 @@ impl ChangedFile {
     pub fn folder(&self) -> Option<&str> {
         self.path.rsplit_once('/').map(|(folder, _)| folder)
     }
+
+    pub fn old_name(&self) -> Option<&str> {
+        let ChangeKind::Renamed { from } = &self.kind else {
+            return None;
+        };
+        let (folder, name) = match from.rsplit_once('/') {
+            Some((folder, name)) => (Some(folder), name),
+            None => (None, from.as_str()),
+        };
+        (folder == self.folder()).then_some(name)
+    }
 }
 
 impl ShownLine {
@@ -326,6 +337,7 @@ struct Opened {
     read_at: Option<Timestamp>,
     has_changed_since: bool,
     at: Option<usize>,
+    becomes_newest: bool,
 }
 
 struct Seen {
@@ -403,7 +415,26 @@ impl Seen {
             read_at: self.read_at,
             has_changed_since: false,
             at: read.diff.change_starts().first().copied(),
+            becomes_newest: false,
         });
+    }
+
+    fn reads_newest_alone(&mut self, place: Option<usize>) -> bool {
+        let Some(read) = place.map(|index| &self.files[index]) else {
+            return false;
+        };
+        if !read.can_read_alone {
+            return false;
+        }
+        self.alone = Some(read.file.path.clone());
+        if let Some(opened) = &mut self.opened {
+            opened.file = ChangedFile {
+                lines: opened.file.lines,
+                ..read.file.clone()
+            };
+            opened.becomes_newest = true;
+        }
+        true
     }
 
     fn gives_up_reading_one(&mut self) {
@@ -423,13 +454,17 @@ impl Seen {
         let has_nothing_to_keep = matches!(opened.diff, Diff::Reading | Diff::Failed(_));
         let place = self.place();
         if std::mem::take(&mut self.wants_newest) || has_nothing_to_keep {
+            if !has_nothing_to_keep && self.reads_newest_alone(place) {
+                return;
+            }
             match place {
                 Some(index) => {
-                    let at = self.opened.as_ref().and_then(|opened| opened.at);
+                    let was = self.opened.take();
                     self.open(index);
-                    if let Some(opened) = &mut self.opened {
+                    if let Some((opened, was)) = self.opened.as_mut().zip(was) {
                         let starts = opened.diff.change_starts();
-                        let kept = at.filter(|at| starts.contains(at));
+                        let is_same = was.diff == opened.diff;
+                        let kept = was.at.filter(|at| is_same || starts.contains(at));
                         opened.at = kept.or(opened.at);
                     }
                 }
@@ -520,15 +555,24 @@ impl Seen {
             Ok(None) => Diff::Gone,
             Err(error) => Diff::Failed(error.into()),
         };
-        if opened.diff != Diff::Reading && !matches!(opened.diff, Diff::Failed(_)) {
+        let has_content = !matches!(opened.diff, Diff::Reading | Diff::Failed(_));
+        let becomes_newest = std::mem::take(&mut opened.becomes_newest);
+        if has_content && let Diff::Failed(trouble) = diff {
+            self.trouble = Some(trouble);
+            return;
+        }
+        if has_content && !becomes_newest {
             opened.has_changed_since = opened.diff != diff;
             if !opened.has_changed_since {
                 opened.read_at = now;
             }
             return;
         }
-        opened.at = diff.change_starts().first().copied();
+        if opened.diff != diff {
+            opened.at = diff.change_starts().first().copied();
+        }
         opened.file.lines = diff.count();
+        opened.has_changed_since = false;
         opened.diff = diff;
         opened.read_at = now;
         let lines = opened.file.lines;
@@ -629,7 +673,7 @@ impl ChangesBook {
 
     pub fn reload(&mut self) {
         if let Some(seen) = &mut self.seen {
-            seen.is_due = true;
+            seen.is_due |= !seen.is_reading;
             seen.wants_newest = true;
         }
     }
@@ -655,6 +699,15 @@ impl ChangesBook {
             && let Some(index) = seen.beside(step)
         {
             seen.open(index);
+        }
+    }
+
+    pub fn point_at(&mut self, row: usize) {
+        if let Some(opened) = self.seen.as_mut().and_then(|seen| seen.opened.as_mut())
+            && opened.at.is_some()
+            && row < opened.diff.rows().len()
+        {
+            opened.at = Some(row);
         }
     }
 

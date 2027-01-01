@@ -75,6 +75,19 @@ impl Transfer {
         self.status == TransferStatus::Failed(FilesTrouble::Unsure)
     }
 
+    pub fn left_nothing_behind(&self) -> bool {
+        let was_cut_off = matches!(
+            self.status,
+            TransferStatus::Failed(FilesTrouble::Offline | FilesTrouble::Interrupted)
+        );
+        self.is_upload && (!self.is_folder || self.arrives_whole) && was_cut_off
+    }
+
+    pub fn had_its_part_removed(&self) -> bool {
+        let is_part = self.done > 0 && self.done < self.total;
+        self.has_failed() && !self.is_upload && !self.is_folder && is_part
+    }
+
     pub fn may_leave_a_part(&self) -> bool {
         let was_cut_off = match self.status {
             TransferStatus::UnderWay => true,

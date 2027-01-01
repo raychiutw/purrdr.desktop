@@ -371,8 +371,7 @@ impl MainWindow {
             return;
         }
         match check {
-            VersionCheck::NotAsked | VersionCheck::Checking => return,
-            VersionCheck::Found => {}
+            VersionCheck::NotAsked | VersionCheck::Checking | VersionCheck::Found => return,
             VersionCheck::UpToDate => {
                 let version = state.version.clone();
                 tell_up_to_date(&version, words, window, cx);

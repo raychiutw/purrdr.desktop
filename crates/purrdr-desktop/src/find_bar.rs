@@ -13,8 +13,8 @@ use gpui_kit::{
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
-    ConversationSearch, FindingProgress, HitPlace, Language, RowId, Text, Token, ViewAct, Viewer,
-    matches_in,
+    ConversationSearch, FindingProgress, HitPlace, RowId, Text, Token, ViewAct, Viewer, matches_in,
+    told_date,
 };
 
 use crate::controls::{ButtonLook as _, capsule, round_button};
@@ -123,7 +123,10 @@ fn how_far(
     if finding.text().is_empty() {
         return None;
     }
-    let day = finding.reached().map(|at| told_day(at, words.0));
+    let day = finding.reached().map(|at| {
+        let date = |at: Timestamp| at.to_zoned_datetime(TimeZone::system()).date();
+        told_date(date(at), date(Timestamp::now()), words.0)
+    });
     let (known, unknown, next, act) = match finding.progress() {
         FindingProgress::Finished => return None,
         FindingProgress::Looking if is_connected => (
@@ -179,14 +182,6 @@ fn how_far(
             )
         });
     Some(line.into_any_element())
-}
-
-fn told_day(at: Timestamp, language: Language) -> String {
-    let at = at.to_zoned_datetime(TimeZone::system());
-    match language {
-        Language::English => at.strftime("%b %-d").to_string(),
-        Language::TraditionalChinese => format!("{}月{}日", at.month(), at.day()),
-    }
 }
 
 pub fn nothing_found(finding: &ConversationSearch, words: &Words, cx: &App) -> Option<AnyElement> {

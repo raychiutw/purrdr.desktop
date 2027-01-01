@@ -5,12 +5,11 @@ use gpui_kit::{App, Div, div};
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
     Action, Host, HostPart, HostUpkeep, PairingCommands, SourceId, State, Text, ToolOnHost,
-    ToolStanding, UpkeepAct, UpkeepTrouble,
+    ToolStanding, UpkeepAct, UpkeepTrouble, told_moment_in_a_sentence,
 };
 
 use crate::add_host::step;
 use crate::controls::ButtonLook as _;
-use crate::host_status::moment_in_a_sentence;
 use crate::parts::{Command, Copies, Words, card, heading, note};
 use crate::system::{System, running};
 use crate::upkeep_parts::{
@@ -141,7 +140,7 @@ fn was_before(host: &Host, standing: &str, words: &Words, cx: &App) -> Option<Di
     let Some(at) = host.last_connected.filter(|_| !host.is_reached) else {
         return offline(host, words, cx);
     };
-    let time = moment_in_a_sentence(at, &ZonedDateTime::now(), words);
+    let time = told_moment_in_a_sentence(at, &ZonedDateTime::now(), words.0);
     let told = words.get(Text::ToolWasThen).replace("{time}", &time);
     let told = told.replace("{status}", standing);
     let title = words.get(Text::HostNotReachedNow);

@@ -255,8 +255,7 @@ pub fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
             let told = told.replace("{size}", &told_file_size(*size));
             return Some(format!("{told} {}", words.get(Text::CannotTellIfSaved)));
         }
-        let can_save = known.too_large.and_then(|too_large| too_large.can_save);
-        if let Some(limit) = known.over_the_limit().filter(|_| can_save == Some(true)) {
+        if let Some(limit) = known.is_over_the_limit_to_save() {
             return Some(over_the_limit(known, limit, words));
         }
         let told = words.get(Text::TooLargeToDownloadAt);
@@ -413,12 +412,7 @@ pub fn save_button(id: &SharedString, file: &HostPath, words: &Words, cx: &App) 
 }
 
 fn can_be_opened(file: &HostPath, known: Option<&HostFile>) -> bool {
-    let is_refused = matches!(
-        known.map(|known| &known.stage),
-        Some(FileStage::Failed(
-            FileTrouble::IsProgram | FileTrouble::NotRecognized
-        ))
-    );
+    let is_refused = known.is_some_and(HostFile::is_refused_to_open);
     !is_refused && !kind_of(file, known).is_only_saved()
 }
 
@@ -488,7 +482,7 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
             let size = told_file_size(known.size.unwrap_or_default());
             Some(words.get(Text::TooLargeToCopy).replace("{size}", &size))
         }
-        _ if !may_be_text(kind_of(file, known)) => Some(words.get(Text::NotATextFile).to_owned()),
+        _ if !kind_of(file, known).may_be_text() => Some(words.get(Text::NotATextFile).to_owned()),
         _ => None,
     };
     let copy = does(Text::CopyContent, FileAct::CopyText);
@@ -505,23 +499,6 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
         .separator()
         .choice(copy_path)
         .choice(copy)
-}
-
-fn may_be_text(kind: FileKind) -> bool {
-    match kind {
-        FileKind::WebPage
-        | FileKind::Text
-        | FileKind::Table
-        | FileKind::Program
-        | FileKind::Other => true,
-        FileKind::Picture
-        | FileKind::UndrawablePicture
-        | FileKind::Video
-        | FileKind::Audio
-        | FileKind::Pdf
-        | FileKind::Document
-        | FileKind::Archive => false,
-    }
 }
 
 fn act(file: &HostPath, act: FileAct, cx: &mut App) {

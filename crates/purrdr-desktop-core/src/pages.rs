@@ -4,7 +4,8 @@ use std::sync::{Arc, Weak};
 use jiff::Timestamp;
 use purrdr_relay_client::{
     Connection, ConversationId, DelegatedState, DelegationKind, Error, OutputId, OutputSoFar,
-    RunningOutput, TaskId, Workflow, WorkflowId, WorkflowProgress,
+    RunningOutput, TaskId, Workflow, WorkflowAgentState, WorkflowId, WorkflowPhase,
+    WorkflowProgress,
 };
 
 use crate::background::{HandedOff, handed_off};
@@ -92,6 +93,33 @@ pub struct OutputPage {
     conversation: ConversationId,
     step: RowId,
     output: Output,
+    reads_again: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhaseState {
+    Running,
+    Waiting,
+    Failed,
+    Unknown,
+    Completed,
+}
+
+impl PhaseState {
+    pub fn of(phase: &WorkflowPhase, is_running: bool) -> Self {
+        let has = |state| phase.agents.iter().any(|agent| agent.state == state);
+        if has(WorkflowAgentState::Running) {
+            Self::Running
+        } else if phase.agents.is_empty() && is_running {
+            Self::Waiting
+        } else if has(WorkflowAgentState::Failed) {
+            Self::Failed
+        } else if has(WorkflowAgentState::Unrecognized) || phase.agents.is_empty() {
+            Self::Unknown
+        } else {
+            Self::Completed
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -228,6 +256,7 @@ impl Pages {
             conversation: id.clone(),
             step: step.id().clone(),
             output,
+            reads_again: false,
         }));
     }
 
@@ -417,7 +446,7 @@ impl OutputPage {
         let conversation = self.conversation.clone();
         let goes_on = self.shown.goes_on();
         match &self.output {
-            Output::Whole(output) if goes_on => {
+            Output::Whole(output) if goes_on || self.reads_again => {
                 Some(WantedPage::Output(conversation, output.clone()))
             }
             Output::Running(call) if self.state == OutputState::Running => {
@@ -464,9 +493,28 @@ impl OutputPage {
         };
     }
 
+    pub(crate) fn read_again(&mut self) {
+        let has_text = self.shown.has_text();
+        match self.output {
+            Output::Told => {}
+            Output::Running(_) if self.state != OutputState::Running => {}
+            Output::Whole(_) => {
+                self.reads_again = true;
+                if !has_text {
+                    self.shown = OutputShown::Loading;
+                }
+            }
+            Output::Running(_) if has_text => {}
+            Output::Running(_) => self.shown = OutputShown::Loading,
+        }
+    }
+
     fn read(&mut self, shown: OutputShown) {
-        self.is_behind = false;
-        self.shown = shown;
+        self.reads_again = false;
+        self.is_behind = matches!(self.shown, OutputShown::Read { .. }) && !shown.has_text();
+        if !self.is_behind {
+            self.shown = shown;
+        }
     }
 
     fn heard(&mut self, news: RunningNews) {
@@ -502,6 +550,7 @@ impl OutputPage {
         match self.shown {
             OutputShown::Loading => self.shown = OutputShown::Failed,
             OutputShown::SoFar { .. } => self.is_behind = true,
+            OutputShown::Read { .. } if self.reads_again => self.is_behind = true,
             _ => {}
         }
     }

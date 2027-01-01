@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt;
 use std::ops::Range;
 
 use markdown::mdast::Node;
@@ -11,10 +12,16 @@ const MARK_START: &str = "![";
 const MARK_END: &str = "](formula)";
 const LONGEST: usize = 4000;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Formula {
     pub source: String,
     pub stands_alone: bool,
+}
+
+impl fmt::Debug for Formula {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Formula(..)")
+    }
 }
 
 impl Formula {

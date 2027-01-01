@@ -230,7 +230,10 @@ fn nothing(why: NoUsage, agent: &str, usage: &ChatUsage, words: &Words, cx: &App
             icon: IconName::TriangleAlert,
             color: cx.theme().danger,
             title: words.get(Text::CannotReadHostUsage).to_owned(),
-            told: words.get(Text::ContextNotAffected).to_owned(),
+            told: match usage.context {
+                ChatContext::Known(_) => words.get(Text::ContextNotAffected).to_owned(),
+                _ => String::new(),
+            },
         },
     };
     let next = match why {
@@ -258,7 +261,10 @@ fn nothing(why: NoUsage, agent: &str, usage: &ChatUsage, words: &Words, cx: &App
 impl Told {
     fn shown(self, next: Option<Button>, cx: &App) -> Div {
         let quiet = cx.theme().muted_foreground;
-        let label = format!("{}. {}", self.title, self.told);
+        let label = match self.told.as_str() {
+            "" => format!("{}.", self.title),
+            told => format!("{}. {told}", self.title),
+        };
         let said = labelled("chat-usage-told", Role::Status, label.into())
             .flex_1()
             .min_w_0()
@@ -270,12 +276,12 @@ impl Told {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.title),
             )
-            .child(
+            .children((!self.told.is_empty()).then(|| {
                 div()
                     .text_size(layout::SMALL_TEXT)
                     .text_color(quiet)
-                    .child(self.told),
-            );
+                    .child(self.told)
+            }));
         let icon = Icon::new(self.icon).small().flex_none();
         v_flex()
             .gap(layout::GAP)

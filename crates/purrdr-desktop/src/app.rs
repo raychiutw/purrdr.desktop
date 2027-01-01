@@ -1479,13 +1479,21 @@ fn open_window_of(chat: ChatKey, comes_forward: bool, cx: &mut App) {
         let opened = opened.await;
         cx.update(|cx| {
             if let Err(error) = opened {
-                eprintln!("Purrdr could not open the chat window / Purrdr 開不了聊天視窗:{error}");
+                tell_cannot_open(&error, cx);
                 forget_chat_window(&chat, cx);
             }
             show_menus(cx);
         });
     })
     .detach();
+}
+
+pub fn tell_cannot_open(error: &impl std::fmt::Display, cx: &App) {
+    eprintln!("Purrdr could not open a window / Purrdr 開不了視窗:{error}");
+    system_message::show(
+        Text::CannotOpenWindow,
+        desktop(cx).read(cx).state().language,
+    );
 }
 
 fn chat_window_closed(closed: WindowId, cx: &mut App) {
@@ -1609,13 +1617,10 @@ fn open_main_window(cx: &mut App) {
             }
         }),
         Err(error) => {
-            eprintln!("Purrdr could not open a window / Purrdr 開不了視窗:{error}");
-            let language = cx.update(|cx| {
-                let desktop = cx.global::<Shell>().desktop.clone();
-                desktop.read(cx).state().language
+            cx.update(|cx| {
+                tell_cannot_open(&error, cx);
+                quit_now(cx);
             });
-            system_message::show(Text::CannotOpenWindow, language);
-            cx.update(quit_now);
         }
     })
     .detach();

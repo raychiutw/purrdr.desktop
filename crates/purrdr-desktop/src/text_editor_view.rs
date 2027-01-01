@@ -15,8 +15,8 @@ use gpui_kit::{
     Task, Window, div, relative,
 };
 use purrdr_desktop_core::{
-    Action, Desktop, EditorAct, EditorAnswer, EditorId, EditorQuestion, FilesTrouble, LineEnding,
-    Text, TextEditor, Token, Typed, told_file_size,
+    Action, Desktop, EditorAct, EditorAnswer, EditorId, EditorQuestion, FilesTrouble, LastSave,
+    LineEnding, Text, TextEditor, Token, Typed, told_file_size,
 };
 
 use crate::controls::{ButtonLook as _, tool_button};
@@ -39,8 +39,7 @@ pub struct TextEditorView {
     is_changed: bool,
     text: Entity<TextareaState>,
     revision: u64,
-    was_saving: bool,
-    path: String,
+    last_save: Option<LastSave>,
     told: Option<(Told, Task<()>)>,
     question: Option<EditorQuestion>,
     form: Option<DialogId>,
@@ -84,8 +83,7 @@ impl TextEditorView {
             is_changed: false,
             text,
             revision: 0,
-            was_saving: false,
-            path: String::new(),
+            last_save: None,
             told: None,
             question: None,
             form: None,
@@ -141,13 +139,12 @@ impl TextEditorView {
     }
 
     fn keep_news(&mut self, shown: &TextEditor, cx: &mut Context<Self>) {
-        let was_saving = std::mem::replace(&mut self.was_saving, shown.is_saving);
-        let has_moved = shown.path != self.path && !self.path.is_empty();
-        self.path.clone_from(&shown.path);
+        let last = shown.last_save.filter(|last| self.last_save != Some(*last));
+        self.last_save = shown.last_save;
         if shown.is_saving || shown.not_saved.is_some() || shown.question.is_some() {
             self.told = None;
-        } else if was_saving && shown.saving_as.is_none() {
-            let told = if has_moved {
+        } else if let Some(last) = last {
+            let told = if last.is_elsewhere {
                 Told::SavedAs
             } else {
                 Told::Saved

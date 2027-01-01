@@ -70,6 +70,13 @@ pub struct TextEditor {
     pub not_saved: Option<FilesTrouble>,
     pub question: Option<EditorQuestion>,
     pub saving_as: Option<SavingAs>,
+    pub last_save: Option<LastSave>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastSave {
+    pub number: u64,
+    pub is_elsewhere: bool,
 }
 
 impl fmt::Debug for TextEditor {
@@ -152,6 +159,7 @@ struct Kept {
     is_checking: bool,
     question: Option<EditorQuestion>,
     saving_as: Option<SavingAs>,
+    last_save: Option<LastSave>,
     closes_when_saved: bool,
     to_do: Option<EditorDuty>,
     is_over: bool,
@@ -200,6 +208,7 @@ impl TextEditors {
             is_checking: false,
             question: None,
             saving_as: None,
+            last_save: None,
             closes_when_saved: false,
             to_do: None,
             is_over: false,
@@ -341,6 +350,9 @@ impl TextEditors {
                     kept.path = path;
                     kept.saving_as = None;
                     kept.saved(text, version);
+                    if let Some(last) = &mut kept.last_save {
+                        last.is_elsewhere = true;
+                    }
                 }
                 Err(trouble) => {
                     kept.saving = None;
@@ -391,6 +403,7 @@ impl TextEditors {
             not_saved: kept.not_saved,
             question: kept.question,
             saving_as: kept.saving_as.clone(),
+            last_save: kept.last_save,
         })
         .collect()
     }
@@ -475,6 +488,10 @@ impl Kept {
         self.whole = whole;
         self.version = Some(version);
         self.not_saved = None;
+        self.last_save = Some(LastSave {
+            number: self.last_save.map_or(1, |last| last.number + 1),
+            is_elsewhere: false,
+        });
         if let Some(saved) = self.saving.take().or(self.unsure.take()) {
             self.shown = Arc::from(saved);
         }

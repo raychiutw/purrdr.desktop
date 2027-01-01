@@ -100,6 +100,7 @@ struct Kept {
     why: Option<Why>,
     asked: Option<Asked>,
     is_under_way: bool,
+    reads_anew: bool,
     pace: UsagePace,
 }
 
@@ -303,7 +304,7 @@ impl Kept {
     }
 
     fn ask_unless_under_way(&mut self, asked: Asked) {
-        if !self.is_under_way || asked == Asked::Anew {
+        if !self.is_under_way || asked == Asked::Anew && !self.reads_anew {
             self.ask(asked);
         }
     }
@@ -371,7 +372,8 @@ impl PlanUsages {
 
     pub fn show_beside_other(&mut self, shown: Option<ChatKey>, asked: Option<Asked>) {
         if let Some((shown, asked)) = shown.clone().zip(asked) {
-            self.others.entry(shown).or_default().ask(asked);
+            let kept = self.others.entry(shown).or_default();
+            kept.ask_unless_under_way(asked);
         }
         self.beside_other = shown;
     }
@@ -384,6 +386,7 @@ impl PlanUsages {
         }
         let asked = kept.asked.take()?;
         kept.is_under_way = true;
+        kept.reads_anew = asked == Asked::Anew;
         Some((chat, asked == Asked::Anew))
     }
 
@@ -476,7 +479,7 @@ impl PlanUsages {
         let asked = shared.next().and_then(|shared| shared.to_ask());
         let asked = asked.unwrap_or_else(|| host.clone());
         if let Some(kept) = self.kept.get_mut(&(asked, agent)) {
-            kept.ask(Asked::Anew);
+            kept.ask_unless_under_way(Asked::Anew);
         }
     }
 
@@ -486,7 +489,7 @@ impl PlanUsages {
             let asked: Vec<_> = shared.iter().filter_map(Shared::to_ask).collect();
             for ((host, kind), kept) in &mut self.kept {
                 if *kind == agent && (kept.known.is_none() || asked.contains(host)) {
-                    kept.ask(Asked::Anew);
+                    kept.ask_unless_under_way(Asked::Anew);
                 }
             }
         }
@@ -556,6 +559,7 @@ impl PlanUsages {
             }
             kept.asked = None;
             kept.is_under_way = true;
+            kept.reads_anew = asked == Some(Asked::Anew);
             kept.pace.starts(now);
             due.push(ToReadUsage {
                 host: host.clone(),

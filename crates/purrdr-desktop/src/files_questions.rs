@@ -312,14 +312,16 @@ fn ask(
                 1 => words.about(Text::AskToSendOverRelay, &name),
                 count => words.counted(Text::AskToSendManyOverRelay, count),
             };
-            let told = words.get(Text::SendOverRelayTold);
-            Question::new(
-                title,
-                told.replace("{size}", &told_file_size(bytes.unwrap_or_default())),
-                words.get(Text::SendThroughRelay),
-            )
-            .or(words.get(Text::Cancel))
-            .ask_either(window, cx, answered);
+            let told = match bytes {
+                Some(bytes) => {
+                    let told = words.get(Text::SendOverRelayTold);
+                    told.replace("{size}", &told_file_size(bytes))
+                }
+                None => words.get(Text::SendUnknownOverRelayTold).to_owned(),
+            };
+            Question::new(title, told, words.get(Text::SendThroughRelay))
+                .or(words.get(Text::Cancel))
+                .ask_either(window, cx, answered);
         }
         FilesQuestion::TooLarge(large) => {
             let (title, told) = too_large(&large, words);

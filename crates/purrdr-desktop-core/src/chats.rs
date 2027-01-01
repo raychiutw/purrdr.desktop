@@ -18,6 +18,7 @@ use crate::host_book::Hosts;
 use crate::offline::Offline;
 use crate::offline_files::LastSaid;
 use crate::requests::Requests;
+use crate::traffic::told_date;
 use crate::{Host, HostId, HostStatus, Language, Text, Token};
 
 const AVATARS: [Token; 5] = [
@@ -473,10 +474,27 @@ pub(crate) fn in_words(language: Language) -> CollatorBorrowed<'static> {
 }
 
 pub fn told_moment(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
+    moment(at, now, language, [Text::Today, Text::Yesterday])
+}
+
+pub fn told_moment_in_a_sentence(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
+    let days = [Text::TodayInASentence, Text::YesterdayInASentence];
+    moment(at, now, language, days)
+}
+
+fn moment(
+    at: Timestamp,
+    now: &ZonedDateTime,
+    language: Language,
+    [today, yesterday]: [Text; 2],
+) -> String {
     let zoned = at.to_zoned_datetime(now.time_zone().clone());
-    let day = match zoned.date() >= now.date() {
-        true => Text::Today.in_language(language).to_owned(),
-        false => told_time(at, now, language),
+    let day = match zoned.date() {
+        day if day >= now.date() => today.in_language(language).to_owned(),
+        day if day.tomorrow().ok() == Some(now.date()) => {
+            yesterday.in_language(language).to_owned()
+        }
+        _ => told_time(at, now, language),
     };
     format!("{day} {:02}:{:02}", zoned.hour(), zoned.minute())
 }
@@ -502,18 +520,10 @@ pub fn told_file_time(at: Timestamp, now: &ZonedDateTime, language: Language) ->
     let days_ago = today
         .since(day)
         .map_or(i32::MAX, |passed| passed.get_days());
-    let is_this_year = day.year() == today.year();
-    let shown = match (days_ago, language) {
-        (0, _) => Text::Today.in_language(language).to_owned(),
-        (1, _) => Text::Yesterday.in_language(language).to_owned(),
-        (_, Language::English) if is_this_year => at.strftime("%b %-d").to_string(),
-        (_, Language::English) => at.strftime("%b %-d, %Y").to_string(),
-        (_, Language::TraditionalChinese) if is_this_year => {
-            format!("{}月{}日", day.month(), day.day())
-        }
-        (_, Language::TraditionalChinese) => {
-            format!("{}年{}月{}日", day.year(), day.month(), day.day())
-        }
+    let shown = match days_ago {
+        0 => Text::Today.in_language(language).to_owned(),
+        1 => Text::Yesterday.in_language(language).to_owned(),
+        _ => told_date(day, today, language),
     };
     let comma = match language {
         Language::English => ",",

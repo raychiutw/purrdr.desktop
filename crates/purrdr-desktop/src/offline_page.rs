@@ -2,7 +2,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, div};
-use purrdr_desktop_core::{Action, OfflineContent, OfflineNews, State, Text, told_size};
+use purrdr_desktop_core::{Action, OfflineContent, OfflineNews, State, Text, told_file_size};
 
 use crate::controls::{ButtonLook as _, Switch};
 use crate::parts::{Words, card, choice, heading, paragraph, small_note};
@@ -83,8 +83,8 @@ fn space(state: &State, words: &Words, cx: &App) -> Div {
         0 => words.get(Text::NothingKeptYet).to_owned(),
         chats => words
             .get(Text::OfflineSpaceUsed)
-            .replace("{used}", &told_size(kept.bytes))
-            .replace("{most}", &told_size(OfflineContent::MOST_BYTES))
+            .replace("{used}", &told_file_size(kept.bytes))
+            .replace("{most}", &told_file_size(OfflineContent::MOST_BYTES))
             .replace("{chats}", &counted_chats(chats, words)),
     };
     let is_clearing = kept.news == Some(OfflineNews::Clearing);
@@ -149,7 +149,7 @@ fn told(news: OfflineNews, words: &Words, cx: &App) -> Div {
         OfflineNews::Clearing => (words.get(Text::ClearingOffline).to_owned(), None, None),
         OfflineNews::Cleared { freed } => {
             let told = words.get(Text::OfflineCleared);
-            (told.replace("{size}", &told_size(freed)), None, None)
+            (told.replace("{size}", &told_file_size(freed)), None, None)
         }
         OfflineNews::NotCleared { left } => {
             let title = words.get(Text::OfflineNotCleared);
