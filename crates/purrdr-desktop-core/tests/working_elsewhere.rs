@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, AlsoStopped, Language, RunningElsewhere, StopTold, Stopping};
 use purrdr_desktop_testing::{FakeOtherChat, FakeSource};

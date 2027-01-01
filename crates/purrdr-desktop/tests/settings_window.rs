@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{AnyWindowHandle, TestAppContext};

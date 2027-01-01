@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use SecretKind::{
     AwsKey, GitHubToken, GitLabToken, GoogleApiKey, HuggingFaceToken, Jwt, NpmToken, Password,

@@ -5,7 +5,7 @@ use purrdr_desktop_core::{
 use support::Running;
 use support::files::{LEDGER, there};
 
-mod support;
+use crate::support;
 
 fn editing(contents: &str) -> Running {
     let mut running = Running::with_files(&["notes.md"]);

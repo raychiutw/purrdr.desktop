@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, AddingHost, FirstStep, HostId, Typed};
 use purrdr_desktop_testing::{Certificate, Computer, FakeTool, Herdr};

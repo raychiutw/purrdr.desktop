@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Role, ScrollDelta, TestAppContext, point, px};

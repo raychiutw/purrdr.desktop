@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use std::ops::Range;
 use std::time::Duration;

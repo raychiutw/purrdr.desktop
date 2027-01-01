@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, Blocked, NotSent, OutgoingStatus, StopTold, Stopping, TerminalStatus, ViewAct, Viewer,

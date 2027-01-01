@@ -3,6 +3,16 @@ name = "purrdr-desktop"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+autotests = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# 對自己的行程送 SIGTERM，不能和別的測試同一個行程。
+[[test]]
+name = "diagnostics"
+path = "tests/diagnostics.rs"
 
 [dependencies]
 async-channel = "2"

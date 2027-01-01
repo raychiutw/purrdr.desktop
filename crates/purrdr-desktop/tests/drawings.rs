@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestQueryExt as _;

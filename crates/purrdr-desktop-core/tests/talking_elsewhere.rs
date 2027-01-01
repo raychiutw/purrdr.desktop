@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, AgentSettings, Blocked, Caret, ChatContext, ChatPlan, ChatUsage, CommandSource,

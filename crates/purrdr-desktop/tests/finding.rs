@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::test::{TestInput, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{App, ElementInputHandler, Pixels, TestAppContext, px};

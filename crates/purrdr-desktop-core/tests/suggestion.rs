@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, ViewAct, Viewer};
 use purrdr_desktop_testing::{Computer, FakeMessage, approval};

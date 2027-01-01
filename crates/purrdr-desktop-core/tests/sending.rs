@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, NotSent, OutgoingStatus, RowContent, ViewAct, Viewer};
 use purrdr_desktop_testing::{FakeChat, FakeMessage};

@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, Barrier, Content, NewItem, NewItems, NothingNew};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeOtherChat, FakeSource, FakeTool, Herdr};

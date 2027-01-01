@@ -5,7 +5,7 @@ use purrdr_desktop_core::{
 use support::Running;
 use support::files::{LEDGER, there};
 
-mod support;
+use crate::support;
 
 #[test]
 fn files_stay_closed_until_you_allow_them_for_that_host() {

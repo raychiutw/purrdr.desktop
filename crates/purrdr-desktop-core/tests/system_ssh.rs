@@ -146,7 +146,7 @@ fn in_a_made_up_home(folder: &Path, test: &str) {
         .expect("假的 ssh");
     assert!(written.success());
     let output = Command::new(std::env::current_exe().expect("測試執行檔"))
-        .args(["--exact", test, "--ignored"])
+        .args(["--exact", &format!("system_ssh::{test}"), "--ignored"])
         .env("PATH", &programs)
         .env("HOME", &home)
         .env(FOLDER, folder)

@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, AgentPage, Columns, ConversationPhase, OutputPage, OutputShown, OutputState, Page,

@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::base::Root;
 use gpui_kit::component::button::Button;

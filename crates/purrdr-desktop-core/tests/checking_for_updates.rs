@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, CheckFailure, NewVersion, VersionCheck};
 use purrdr_desktop_testing::{Computer, FakeRelease};

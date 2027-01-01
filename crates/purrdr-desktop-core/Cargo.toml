@@ -3,6 +3,21 @@ name = "purrdr-desktop-core"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+autotests = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# 換掉整個行程的 panic hook，不能和別的測試同一個行程。
+[[test]]
+name = "diagnostics"
+path = "tests/diagnostics.rs"
+
+# 佔滿整個行程共用的繪圖名額，並量時間，不能和別的測試同一個行程。
+[[test]]
+name = "drawings"
+path = "tests/drawings.rs"
 
 [dependencies]
 alacritty_terminal = { version = "=0.26.0", default-features = false }

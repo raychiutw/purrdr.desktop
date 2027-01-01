@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::TestAppContext;
 use purrdr_desktop::{Links, System, listen_for_links};

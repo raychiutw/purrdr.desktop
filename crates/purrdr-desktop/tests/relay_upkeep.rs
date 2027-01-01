@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;

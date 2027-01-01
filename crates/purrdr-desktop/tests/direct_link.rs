@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::{ClipboardItem, TestAppContext};
 use purrdr_desktop_testing::{Certificate, Computer};

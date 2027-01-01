@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{AnyWindowHandle, ElementId, Role, TestAppContext, test as gpui_test};
