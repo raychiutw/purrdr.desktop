@@ -268,3 +268,67 @@ fn a_herdr_chat_has_no_such_cards() {
     assert!(cards(&running).is_empty());
     assert!(matches!(contents(&running)[..], [RowContent::User(_)]));
 }
+
+fn sent_for(purpose: serde_json::Value, name: &str) -> FakeMessage {
+    let id = format!("{purpose}{name}");
+    FakeMessage::agent(&id, "").part(serde_json::json!({
+        "type": "agentMessages", "direction": "sent",
+        "items": [{"name": name, "subject": "Refunds", "body": "", "purpose": purpose}],
+    }))
+}
+
+#[test]
+fn a_question_to_another_agent_is_told_apart_from_a_handover() {
+    let other = serde_json::json!("something_new");
+    for (source, _) in SOURCES {
+        for (purpose, chinese, english) in [
+            ("question".into(), "詢問 審查 Bot", "Question for 審查 Bot"),
+            ("handoff".into(), "交給 審查 Bot", "To 審查 Bot"),
+            (other.clone(), "交給 審查 Bot", "To 審查 Bot"),
+            (serde_json::Value::Null, "交給 審查 Bot", "To 審查 Bot"),
+        ] {
+            let running = reading_in(source, vec![sent_for(purpose, "審查 Bot")]);
+            let card = cards(&running)[0];
+            assert_eq!(card.title(CHINESE), chinese);
+            assert_eq!(card.title(ENGLISH), english);
+            assert_eq!(card.about(CHINESE).as_deref(), Some("Refunds"));
+            assert_eq!(card.copied(CHINESE), "Refunds");
+        }
+    }
+}
+
+#[test]
+fn a_question_without_a_name_is_for_another_agent() {
+    let letter = FakeMessage::agent("q", "").part(serde_json::json!({
+        "type": "agentMessages", "direction": "sent",
+        "items": [{"subject": "Refunds", "body": "", "purpose": "question"}],
+    }));
+    let running = reading(vec![letter]);
+    assert_eq!(cards(&running)[0].title(CHINESE), "詢問另一個 Agent");
+    let english = cards(&running)[0].title(ENGLISH);
+    assert_eq!(english, "Question for Another Agent");
+}
+
+#[test]
+fn questions_and_handovers_in_a_row_are_called_messages_to_them() {
+    let running = reading(vec![
+        sent_for("question".into(), "Nora"),
+        sent_for("handoff".into(), "Omar"),
+    ]);
+    let cards = cards(&running);
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].title(CHINESE), "交給 Nora、Omar");
+}
+
+#[test]
+fn a_question_that_was_kept_is_still_a_question() {
+    let running = reading(vec![sent_for("question".into(), "Nora")]);
+    let kept = serde_json::to_value(cards(&running)[0]).expect("可以保存");
+    let read: AgentLetters = serde_json::from_value(kept.clone()).expect("讀得回來");
+    assert_eq!(read.title(CHINESE), "詢問 Nora");
+    let mut old = kept;
+    let letter = old["all"][0].as_object_mut().expect("一則訊息");
+    letter.remove("is_question");
+    let read: AgentLetters = serde_json::from_value(old).expect("讀得懂舊的內容");
+    assert_eq!(read.title(CHINESE), "交給 Nora");
+}
