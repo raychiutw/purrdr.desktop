@@ -178,7 +178,7 @@ scripts/check-installer-windows.ps1 dist/Purrdr-setup.exe
 程式碼上色用的語法定義另有授權,清單在 `packaging/syntax-licenses.html`。更新 `two-face` 後重新產生:
 
 ```bash
-UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test syntax_licenses
+UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test main syntax_licenses
 ```
 
 ## 專案結構

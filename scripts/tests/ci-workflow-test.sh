@@ -5,6 +5,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 python3 - <<'PY'
 import copy
+import glob
 import json
 import re
 import sys
@@ -56,6 +57,10 @@ def runners(job):
     return json.loads(parts[1]) if parts else None
 
 
+def position(job, match):
+    return next((at for at, step in enumerate(job["steps"]) if match(step)), -1)
+
+
 def problems(workflows):
     found = []
 
@@ -85,7 +90,8 @@ def problems(workflows):
     need(platforms(matrix, "integration/gaps") == ["linux-x64"], "往整合分支只跑 Linux")
     need(platforms(matrix, "master") == EVERY, "往 master 要跑全平台，Linux 先")
     need(platforms(matrix, "") == EVERY, "手動執行要跑全平台")
-    need(platforms(matrix, "feature/x") == EVERY, "不是整合分支就跑全平台")
+    for other in ("feature/x", "int", "integration-fix"):
+        need(platforms(matrix, other) == EVERY, "不是整合分支就跑全平台")
     need(build["name"] == "${{ matrix.name }}", "檢查的名稱")
 
     for job in (check, build):
@@ -103,6 +109,12 @@ def problems(workflows):
         for title in (f"打包({system})", f"安裝、開啟、移除({system})"):
             step = next((step for step in build["steps"] if step.get("name") == title), {})
             need(step.get("if") == f"runner.os == '{system}'", title)
+    for system, script in (("Linux", "linux.sh"), ("macOS", "macos.sh"), ("Windows", "windows.ps1")):
+        for title, command in (("打包", "bundle"), ("安裝、開啟、移除", "check-installer")):
+            step = next(step for step in build["steps"] if step.get("name") == f"{title}({system})")
+            need(f"scripts/{command}-{script}" in step["run"], f"{title}({system})的指令")
+    formatted = runs(check, "cargo fmt --all --check")
+    need(formatted and "if" not in formatted, "格式")
     lint = runs(check, "cargo clippy --workspace --all-targets --locked -- -D warnings")
     need(lint and "if" not in lint, "lint")
     guard = runs(check, "scripts/tests/ci-workflow-test.sh")
@@ -110,9 +122,15 @@ def problems(workflows):
 
     # 快取:PR 只讀，master 才存；兩邊的鍵與編譯環境相同才用得到
     job = warm["jobs"]["warm"]
+    need(list(warm["jobs"]) == ["warm"] and "if" not in job, "暖快取一定要跑")
+    for name, one in (("lint", check), ("平台", build), ("暖快取", job)):
+        removed = position(one, lambda step: step.get("run") == "rustup toolchain uninstall stable")
+        cached = position(one, lambda step: step.get("uses", "").startswith(CACHE))
+        need(0 <= removed < cached and "if" not in one["steps"][removed], f"{name}:映像內建的 Rust 會改變快取的鍵")
     saved = uses(job, CACHE)
     key = saved["with"]["shared-key"]
     need(saved["with"] == {"shared-key": key, "lookup-only": True}, "暖快取要存，而且不拿舊的當底")
+    need(saved.get("id") == "cache", "有沒有快取看這一步")
     need(key.startswith("${{ matrix.name }}-"), "每個平台一份快取")
     need(uses(build, CACHE).get("with") == {"shared-key": key, "save-if": False}, "PR 只讀 master 存的快取")
     linux = key.replace("${{ matrix.name }}", "linux-x64")
@@ -121,7 +139,7 @@ def problems(workflows):
     need(warm["env"] == ci["env"] and job["env"] == build["env"], "編譯環境不同就用不到快取")
     push = warm["on"]["push"]
     need(set(warm["on"]) == {"push", "workflow_dispatch"} and push["branches"] == ["master"], "只有 master 存快取")
-    wanted = ["Cargo.lock", "crates/*/Cargo.toml", "rust-toolchain.toml", ".github/workflows/warm-cache.yml"]
+    wanted = ["Cargo.lock", "crates/*/Cargo.toml", "rust-toolchain.toml", ".cargo/config.toml", ".github/workflows/warm-cache.yml"]
     need(push["paths"] == wanted, "會改變相依套件的檔案")
     need(job["strategy"]["matrix"] == {"name": EVERY}, "每個平台都要有快取")
     need(warm["concurrency"]["cancel-in-progress"] is False, "存到一半不取消")
@@ -146,15 +164,19 @@ def problems(workflows):
             "env": {
                 "GH_TOKEN": "${{ github.token }}",
                 "HEAD": "${{ github.head_ref }}",
+                "MERGED": "${{ github.sha }}",
             },
-            "run": 'gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD"',
+            "run": 'gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD" -f commit="$MERGED"',
         }],
         "補跑 CI",
     )
+    merged = {"ref": "${{ inputs.commit }}"}
+    for one in (check, build):
+        need(uses(one, "actions/checkout@").get("with") == merged, "補跑時測合併後的結果，和一般 PR 一樣")
     return found
 
 
-def at(*path, to=None):
+def set_at(*path, to=None):
     def apply(workflows):
         target = workflows
         for key in path[:-1]:
@@ -167,7 +189,7 @@ def at(*path, to=None):
     return apply
 
 
-def step(name, job, find, key, to):
+def set_step(name, job, find, key, to):
     def apply(workflows):
         target = find(workflows[name]["jobs"][job])
         assert target, (name, job, key)
@@ -179,27 +201,38 @@ def step(name, job, find, key, to):
 BUILD = ("ci", "jobs", "build")
 WARM = ("warm-cache", "jobs", "warm")
 ONLY_LINUX = "${{ fromJSON(startsWith(github.base_ref, '') && '[\"linux-x64\"]' || '[\"linux-x64\"]') }}"
+TOO_WIDE = load("ci")["jobs"]["build"]["strategy"]["matrix"]["name"].replace("integration/", "i")
 MUTATIONS = {
-    "平台同時跑": at(*BUILD, "strategy", "max-parallel"),
-    "失敗後繼續": at(*BUILD, "strategy", "fail-fast", to=False),
-    "不等檢查": at(*BUILD, "needs"),
-    "往 master 也只跑 Linux": at(*BUILD, "strategy", "matrix", "name", to=ONLY_LINUX),
-    "整個 job 略過": at(*BUILD, "if", to="github.base_ref == 'master'"),
-    "多一個 job": at("ci", "jobs", "extra", to={}),
-    "多一維 matrix": at(*BUILD, "strategy", "matrix", "shard", to=[1, 2]),
-    "測試失敗不算": step("ci", "build", lambda job: runs(job, TESTS), "continue-on-error", True),
-    "Windows 不跑測試": step("ci", "build", lambda job: runs(job, TESTS), "if", "runner.os != 'Windows'"),
-    "Intel Mac 不編譯": step("ci", "build", lambda job: runs(job, RELEASE), "if", "matrix.name != 'macos-x64'"),
-    "PR 存快取": step("ci", "build", lambda job: uses(job, CACHE)["with"], "save-if", True),
-    "快取的鍵不同": step("ci", "build", lambda job: uses(job, CACHE)["with"], "shared-key", "other"),
-    "編譯環境不同": at("warm-cache", "env", "CARGO_INCREMENTAL", to=1),
-    "暖快取同時跑": at(*WARM, "strategy", "max-parallel"),
-    "PR 觸發暖快取": at("warm-cache", "on", "pull_request", to={}),
-    "相依變了不重存": at("warm-cache", "on", "push", "paths", to=["rust-toolchain.toml"]),
-    "改標題也補跑": at("retarget", "jobs", "retarget", "if", to="always()"),
-    "改往 master 不補跑": at("retarget", "on", "pull_request", "branches-ignore", to=["master"]),
+    "平台同時跑": set_at(*BUILD, "strategy", "max-parallel"),
+    "失敗後繼續": set_at(*BUILD, "strategy", "fail-fast", to=False),
+    "不等檢查": set_at(*BUILD, "needs"),
+    "往 master 也只跑 Linux": set_at(*BUILD, "strategy", "matrix", "name", to=ONLY_LINUX),
+    "整個 job 略過": set_at(*BUILD, "if", to="github.base_ref == 'master'"),
+    "多一個 job": set_at("ci", "jobs", "extra", to={}),
+    "多一維 matrix": set_at(*BUILD, "strategy", "matrix", "shard", to=[1, 2]),
+    "測試失敗不算": set_step("ci", "build", lambda job: runs(job, TESTS), "continue-on-error", True),
+    "Windows 不跑測試": set_step("ci", "build", lambda job: runs(job, TESTS), "if", "runner.os != 'Windows'"),
+    "Intel Mac 不編譯": set_step("ci", "build", lambda job: runs(job, RELEASE), "if", "matrix.name != 'macos-x64'"),
+    "PR 存快取": set_step("ci", "build", lambda job: uses(job, CACHE)["with"], "save-if", True),
+    "快取的鍵不同": set_step("ci", "build", lambda job: uses(job, CACHE)["with"], "shared-key", "other"),
+    "編譯環境不同": set_at("warm-cache", "env", "CARGO_INCREMENTAL", to=1),
+    "不跑暖快取": set_at(*WARM, "if", to=False),
+    "認不出有沒有快取": set_step("warm-cache", "warm", lambda job: uses(job, CACHE), "id", "other"),
+    "留著映像的 Rust": set_step("ci", "build", lambda job: runs(job, "rustup toolchain uninstall stable"), "run", "true"),
+    "不試裝": set_step("ci", "build", lambda job: job["steps"][-1], "run", "true"),
+    "不檢查格式": set_step("ci", "check", lambda job: runs(job, "cargo fmt --all --check"), "run", "true"),
+    "整合分支的前綴太寬": set_at(*BUILD, "strategy", "matrix", "name", to=TOO_WIDE),
+    "補跑沒測合併後": set_step("ci", "build", lambda job: uses(job, "actions/checkout@"), "with", {}),
+    "暖快取同時跑": set_at(*WARM, "strategy", "max-parallel"),
+    "PR 觸發暖快取": set_at("warm-cache", "on", "pull_request", to={}),
+    "相依變了不重存": set_at("warm-cache", "on", "push", "paths", to=["rust-toolchain.toml"]),
+    "改標題也補跑": set_at("retarget", "jobs", "retarget", "if", to="always()"),
+    "改往 master 不補跑": set_at("retarget", "on", "pull_request", "branches-ignore", to=["master"]),
 }
 
+listed = sorted(glob.glob(".github/workflows/*"))
+if listed != sorted(f".github/workflows/{name}.yml" for name in FILES):
+    sys.exit(f"workflow 清單變了，確認不會多占 runner 後更新這份檢查:{listed}")
 original = {name: load(name) for name in FILES}
 found = problems(original)
 for name, mutate in MUTATIONS.items() if not found else ():

@@ -42,10 +42,10 @@
 ## CI 與測試
 
 - `ci.yml` 一次只占一台 runner：先 check，再依序跑 Linux、Windows、macOS arm64、Intel Mac，前一個失敗就停。結構由 `scripts/tests/ci-workflow-test.sh` 檢查。
-- 往 `integration/` 開頭的分支的 PR 只跑 Linux；其他 PR 都跑全平台，整合分支往 `master` 的 PR 全綠才合併。
+- 往 `integration/` 開頭的分支的 PR 只跑 Linux；其他 PR 都跑全平台（只改 `.md` 的不跑），整合分支往 `master` 的 PR 全綠才合併。
 - Intel Mac 只編譯、打包與試裝。發版前手動執行一次 CI，勾選 `intel_tests`。
 - 相依套件的快取由 `warm-cache.yml` 在 `master` 存，PR 只讀。改 `[profile.*]` 時，把兩個 workflow 的 `shared-key` 一起換新。
-- 每個套件的測試編進同一個執行檔：新的測試檔要在該套件的 `tests/main.rs` 加 `mod`。會改整個行程狀態（panic hook、signal）的測試才另列 `[[test]]`。
+- 每個套件的測試編進同一個執行檔：新的測試檔要在該套件的 `tests/main.rs` 加 `mod`。會改整個行程狀態（panic hook、signal、共用的繪圖名額）的測試才另列 `[[test]]`。
 
 ## 版號規則
 

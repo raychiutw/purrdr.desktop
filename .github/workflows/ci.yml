@@ -10,6 +10,9 @@ on:
         description: Intel Mac 也跑完整測試(發版前跑一次)
         type: boolean
         default: false
+      commit:
+        description: 改測這個 commit(由 retarget.yml 填 PR 合併後的結果)
+        type: string
 
 permissions:
   contents: read
@@ -27,6 +30,7 @@ env:
     desktop-file-utils
 
 # 一次只占一台 runner:先 check，平台再照順序一個接一個(max-parallel: 1)，前一個失敗就不跑後面的。
+# 快取只讀，由 warm-cache.yml 在 master 存。映像內建的 Rust 也算進快取的鍵，不移除的話映像一升版就全部讀不到。
 # 往整合分支的 PR 只跑 Linux，其他一律跑全平台。結構由 scripts/tests/ci-workflow-test.sh 檢查。
 jobs:
   check:
@@ -35,6 +39,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit }}
       - name: 色票與 App 一致
         run: scripts/palette.sh check
       - name: CI 的結構
@@ -43,6 +49,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - name: 移除映像內建的 Rust
+        run: rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           shared-key: linux-x64-v1
@@ -79,12 +87,15 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit }}
       - name: 安裝系統相依套件
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
-      # 只讀;由 warm-cache.yml 在 master 存。
+      - name: 移除映像內建的 Rust
+        run: rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           shared-key: ${{ matrix.name }}-v1
