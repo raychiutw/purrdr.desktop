@@ -2,7 +2,7 @@ mod support;
 
 use std::time::Duration;
 
-use gpui_kit::test::{TestInput, TestWindowExt};
+use gpui_kit::test::{TestInput, TestQueryExt as _, TestWindowExt};
 use gpui_kit::{ElementId, ElementInputHandler, Pixels, TestAppContext, px};
 use purrdr_desktop::MenuLine;
 use purrdr_desktop_core::Viewer;
