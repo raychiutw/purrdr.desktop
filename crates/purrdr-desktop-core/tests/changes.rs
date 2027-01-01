@@ -514,8 +514,8 @@ fn a_diff_read_alone_stays_until_the_newest_arrives() {
     changes.changes().cannot_be_read_alone();
     running.apply(Action::ReloadChanges);
     assert_eq!(diff(&running).diff, rows);
-    let trouble = running.state().changes().trouble;
-    assert_eq!(trouble, Some(ChangesTrouble::Failed));
+    assert_eq!(diff(&running).trouble, Some(ChangesTrouble::Failed));
+    assert_eq!(running.state().changes().trouble, None);
 }
 
 #[test]
@@ -560,4 +560,43 @@ fn the_next_and_previous_change_start_from_the_line_i_am_on() {
     assert_eq!(diff(&running).at, Some(5));
     running.apply(Action::PointAtRow(500));
     assert_eq!(diff(&running).at, Some(5));
+}
+
+#[test]
+fn reloading_a_diff_while_the_host_is_away_says_it_is_an_old_one() {
+    let mut running = with_panel(edited());
+    let host = running.computer.host.clone();
+    open_file(&mut running, EXPORT);
+    let rows = diff(&running).diff.clone();
+    host.goes_offline();
+    running.settle();
+    assert_eq!(diff(&running).trouble, None);
+    running.apply(Action::ReloadChanges);
+    assert_eq!(diff(&running).diff, rows);
+    assert_eq!(diff(&running).trouble, Some(ChangesTrouble::LineLost));
+    host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert_eq!(diff(&running).trouble, None);
+}
+
+#[test]
+fn reloading_keeps_the_line_i_am_on_when_lines_move() {
+    let [export, tests] = edited();
+    let moved = DIFF.replace("struct CSV\n", "struct CSV\n+// new\n");
+    let moved = FakeFile::new("modified", EXPORT, &moved);
+    let alone = |file: &FakeFile| file.clone().too_large_with_the_others();
+    for (was, now) in [
+        (export.clone(), moved.clone()),
+        (alone(&export), alone(&moved)),
+    ] {
+        let mut running = with_panel([was, tests.clone()]);
+        open_file(&mut running, EXPORT);
+        running.apply(Action::PointAtRow(8));
+        let changes = running.computer.host.clone();
+        changes.changes().are("csv-dates", [now, tests.clone()]);
+        running.apply(Action::ReloadChanges);
+        assert_eq!(diff(&running).diff.rows().len(), 13);
+        assert_eq!(diff(&running).at, Some(9));
+    }
 }

@@ -619,3 +619,40 @@ fn files_dropped_while_the_last_ones_are_being_checked_go_up_too() {
     running.settle();
     assert_eq!(running.listed(), ["1.txt", "2.txt", "3.txt", "README.md"]);
 }
+
+#[test]
+fn a_folder_with_very_many_files_still_tells_how_much_it_is() {
+    let mut running = over_a_relay(&[]);
+    let folder = a_folder_with(&running, &[("may/1.mov", 12 * MIB)]);
+    for number in 0..10_001 {
+        std::fs::File::create(folder.join(format!("{number}.txt"))).expect("檔案");
+    }
+    running.upload(vec![folder]);
+    running.settle();
+    let Some(FilesQuestion::UseRelay { size, .. }) = running.window().question.clone() else {
+        panic!("應該先問");
+    };
+    assert_eq!(size, Some(12 * MIB));
+}
+
+#[test]
+fn what_i_was_told_about_the_first_files_is_not_replaced_by_the_next() {
+    let mut running = Running::with_a_direct_host().showing(&["README.md"]);
+    let limit = 200 * MIB;
+    let folder = a_folder_with(&running, &[("one.mov", limit + 1), ("two.mov", limit + 1)]);
+    let missing = folder.join("missing.txt");
+    let small = running.on_this_computer("small.txt", "small");
+    running.upload(vec![folder.join("one.mov"), missing]);
+    running.upload(vec![folder.join("two.mov"), small]);
+    running.settle();
+    assert_eq!(running.too_large().name, "one.mov");
+    running.on_files(FilesAct::Answer(true));
+    running.settle();
+    assert_eq!(running.too_large().name, "two.mov");
+    running.on_files(FilesAct::Answer(true));
+    running.settle();
+    assert_eq!(running.listed(), ["README.md", "small.txt"]);
+    let outcome = running.window().outcome.clone().expect("沒完成的項目");
+    let names = outcome.not_done.iter().map(|item| item.name.as_str());
+    assert_eq!(names.collect::<Vec<_>>(), ["missing.txt"]);
+}

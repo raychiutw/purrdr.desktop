@@ -322,3 +322,25 @@ fn removing_a_host_closes_its_shell_windows() {
     running.apply(Action::RemoveHost(host));
     assert!(running.state().shell_windows.is_empty());
 }
+
+#[test]
+fn a_shell_that_ends_while_the_list_is_read_leaves_the_list() {
+    let mut running = Running::with_a_direct_host();
+    let key = open(&mut running);
+    running.apply(Action::ShowHostPage(running.host_id()));
+    let host = running.computer.host.clone();
+    let before = host.shells().times_listed();
+    host.holds("shell.list");
+    running.apply(Action::ReloadHost(running.host_id()));
+    host.shells().ends("opened-1", "exited");
+    running.settle();
+    assert!(
+        running
+            .state()
+            .shell_window(&key)
+            .is_some_and(ShellWindow::is_over)
+    );
+    host.answers_again("shell.list");
+    running.settle();
+    assert_eq!(host.shells().times_listed(), before + 2);
+}

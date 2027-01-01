@@ -474,3 +474,38 @@ fn the_next_change_starts_from_the_line_i_moved_to(cx: &mut TestAppContext) {
     screen.click(main, "save-comment");
     assert!(mentions(&mut screen, main, "Your Comment · Line 42"));
 }
+
+#[gpui_kit::test]
+fn a_diff_that_cannot_be_read_again_says_so(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, EXPORT);
+    screen.computer.host.goes_offline();
+    screen.settle();
+    screen.click(main, "reload-changes");
+    assert!(screen.shows(main, "Couldn’t Load the Diff Again"));
+    assert!(screen.shows(main, "Line 19, Deleted, old()"));
+}
+
+#[gpui_kit::test]
+fn reloading_a_diff_keeps_where_i_scrolled_to(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let long = |lines: usize| {
+        let added: String = (0..lines).map(|line| format!("+line {line}\n")).collect();
+        let diff = format!("@@ -0,0 +1,{lines} @@\n{added}");
+        FakeFile::new("added", "Sources/CSVExport.swift", &diff)
+    };
+    host.changes().are("csv-dates", [long(400)]);
+    screen.click(main, "reload-changes");
+    screen.click(main, EXPORT);
+    for _ in 0..3 {
+        screen.press("pagedown");
+    }
+    assert!(!screen.has(main, ("diff-line", 1_usize)));
+    host.changes().are("csv-dates", [long(401)]);
+    screen.click(main, "reload-changes");
+    assert!(screen.shows(main, "+401 −0"));
+    assert!(!screen.has(main, ("diff-line", 1_usize)));
+}
