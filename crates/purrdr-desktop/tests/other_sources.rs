@@ -540,3 +540,17 @@ fn stopping_and_having_stopped_are_told_in_a_card(cx: &mut TestAppContext) {
     let unknown = "Stopped. Purrdr can’t tell whether any background work stopped too.";
     assert_eq!(card.label(), Some(unknown));
 }
+
+#[gpui_kit::test]
+fn a_chat_that_was_removed_on_the_host_is_not_tried_again(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    screen.click_label(main, LEDGER);
+    screen.computer.host.shows_elsewhere([]);
+    screen.settle();
+    screen.computer.finish_retries();
+    screen.settle();
+    assert!(screen.shows(main, "This chat was closed on the host."));
+    assert!(screen.shows(main, "Claude Code: Adding them up"));
+    assert!(!screen.has(main, "conversation-banner"));
+}

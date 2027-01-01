@@ -732,3 +732,22 @@ fn an_unknown_outcome_can_be_tried_again_safely(cx: &mut TestAppContext) {
     assert_eq!(asked.len(), 2);
     assert_eq!(asked[0]["idempotency_key"], asked[1]["idempotency_key"]);
 }
+
+#[gpui_kit::test]
+fn a_host_without_any_tool_says_so_instead_of_blaming_herdr(cx: &mut TestAppContext) {
+    let source = SOURCES[0];
+    let tool = FakeTool::new(source.0, source.1).state("not_installed");
+    let herdr = FakeTool::HERDR.state("not_installed");
+    let tools = [herdr.creates(&[]), tool.creates(&[])];
+    let computer = Computer::new();
+    computer.host.upkeep().tells_what_can_be_created();
+    computer.host.upkeep().has_tools(tools);
+    computer.host.herdr(Herdr::NotInstalled);
+    let mut screen = on(computer, System::Mac, cx);
+    screen.press("cmd-n");
+    let main = screen.main;
+    assert!(says(&mut screen, "No working tool on Host"));
+    assert!(!says(&mut screen, "herdr Isn’t Responding"));
+    screen.click(main, "choose-a-tool");
+    assert!(screen.other_window().is_some());
+}

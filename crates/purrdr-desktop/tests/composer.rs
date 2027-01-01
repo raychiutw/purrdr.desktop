@@ -672,3 +672,37 @@ fn a_host_that_is_too_old_leads_to_its_page(cx: &mut TestAppContext) {
     let page = screen.find(settings, "host-name");
     assert_eq!(page.label(), Some("Host Service"));
 }
+
+fn unsent_words_keep_clear_of_their_buttons(screen: &mut Screen, button: &str) {
+    for said in ["Hi", "Do the first one"] {
+        type_text(screen, said);
+        screen.press("enter");
+        screen.settle();
+    }
+    let word = screen.look_up("You: Hi").bounds();
+    let short = screen.look_up("You: Do the first one").bounds();
+    assert_eq!(short.size.height, word.size.height);
+    let main = screen.main;
+    let buttons = screen.step(main, |window, _| window.find_all_by_label(button));
+    assert_eq!(buttons.len(), 2);
+    for button in buttons {
+        for said in [word, short] {
+            assert!(!button.bounds().intersects(&said), "{said:?}");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_message_that_was_not_sent_stays_on_one_line(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    host.agent().refuses("pane_changed", None);
+    unsent_words_keep_clear_of_their_buttons(&mut screen, "Delete");
+}
+
+#[gpui_kit::test]
+fn a_message_that_waits_stays_on_one_line(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    host.goes_offline();
+    screen.settle();
+    unsent_words_keep_clear_of_their_buttons(&mut screen, "Cancel");
+}
