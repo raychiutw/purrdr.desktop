@@ -860,8 +860,9 @@ impl NewInSources {
             }
             Reply::Choices(choices) => {
                 let choices = choices.or_else(|error| form.choices_without_models().ok_or(error));
+                let had_read = form.choices.get().is_some();
                 if form.choices.told(ticket, choices) {
-                    form.found_choices();
+                    form.found_choices(had_read);
                 }
             }
             Reply::Bots(bots) => {
@@ -1592,15 +1593,17 @@ impl Form {
         self.starts_over_with_choices();
     }
 
-    fn found_choices(&mut self) {
+    fn found_choices(&mut self, had_read: bool) {
         let filled = self.filled();
         let is_as_sent = self.sent.as_ref().is_some_and(|it| it.filled == filled);
-        let modes = self.choices.get().map(|known| &known.permission_modes);
-        let is_usual = |modes: &Vec<PermissionMode>| modes.contains(&PermissionMode::Manual);
-        if self.mode.is_none() && modes.is_some_and(is_usual) {
-            self.mode = Some(PermissionMode::Manual);
-        }
+        let has_chosen_the_default = had_read && self.mode.is_none();
         self.drop_what_is_not_offered();
+        let modes = self.choices.get().map(|known| &known.permission_modes);
+        let is_usual = modes.is_some_and(|modes| modes.contains(&PermissionMode::Manual));
+        if self.mode.is_none() && is_usual && !has_chosen_the_default {
+            self.mode = Some(PermissionMode::Manual);
+            self.drop_what_is_not_offered();
+        }
         let filled = self.filled();
         if let Some(sent) = self.sent.as_mut().filter(|_| is_as_sent) {
             sent.filled = filled;

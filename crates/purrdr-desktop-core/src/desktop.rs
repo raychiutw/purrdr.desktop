@@ -3479,6 +3479,7 @@ impl Desktop {
         let mut shown = self.new_chats.shown(&self.hosts);
         if let Some(new) = &mut shown
             && new.barrier == Some(Barrier::Herdr)
+            && self.hosts.lacks_herdr(&new.host)
             && self.new_items_on(Some(&new.host)).has_no_tool()
         {
             new.barrier = Some(Barrier::NoTool);
