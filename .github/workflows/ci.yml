@@ -5,6 +5,11 @@ on:
     paths-ignore:
       - "**/*.md"
   workflow_dispatch:
+    inputs:
+      intel_tests:
+        description: Intel Mac 也跑完整測試(發版前跑一次)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,7 +79,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-      - run: cargo test --workspace --locked --no-fail-fast
+      # Intel Mac 測的和 macos-arm64 相同，只編譯、打包與試裝。
+      - if: matrix.name != 'macos-x64' || inputs.intel_tests
+        run: cargo test --workspace --locked --no-fail-fast
       - run: cargo build --release --locked -p purrdr-desktop
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
