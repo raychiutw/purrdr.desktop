@@ -1176,3 +1176,30 @@ fn models_that_were_missing_are_read_again_and_what_was_chosen_stays() {
         assert_eq!(modes(&running).1, chosen);
     }
 }
+
+#[test]
+fn reading_again_does_not_undo_the_choice_of_a_mode() {
+    for source in SOURCES {
+        for (chosen, kept) in [
+            (None, None),
+            (Some(PermissionMode::Auto), Some(PermissionMode::Manual)),
+        ] {
+            let mut running = beside_herdr(source);
+            let host = running.computer.host.clone();
+            let mut choices = source_choices();
+            choices["models"] = serde_json::Value::Null;
+            host.offers_elsewhere(choices);
+            running.apply(Action::New(NewItem::Bot(id(source))));
+            name(&mut running, "Reviewer");
+            assert_eq!(modes(&running).1, Some(PermissionMode::Manual));
+            act(&mut running, NewItemAct::ChooseMode(chosen));
+            let mut choices = source_choices();
+            choices["models"][0]["unavailable_permission_modes"] = json!(["auto"]);
+            host.offers_elsewhere(choices);
+            running.wait(10);
+            running.settle();
+            assert!(!cannot_read_models(&running));
+            assert_eq!(modes(&running).1, kept);
+        }
+    }
+}
