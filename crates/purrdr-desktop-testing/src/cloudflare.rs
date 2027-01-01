@@ -51,6 +51,7 @@ struct Site {
     cannot_change: bool,
     refusal: Option<(u16, i64)>,
     lost_answers: usize,
+    missed_versions: usize,
     is_cut_off_next: bool,
     held: Option<&'static str>,
     asked: Vec<String>,
@@ -142,6 +143,10 @@ impl FakeCloudflare {
         self.site().lost_answers = times;
     }
 
+    pub fn misses_versions(&self, times: usize) {
+        self.site().missed_versions = times;
+    }
+
     pub fn is_cut_off_by_the_next_change(&self) {
         self.site().is_cut_off_next = true;
     }
@@ -202,6 +207,10 @@ impl Site {
     fn answer(&mut self, request: &WebRequest) -> WebAnswer {
         if request.host != API {
             assert_eq!(request.token, None, "權杖只能送給 Cloudflare");
+            if self.missed_versions > 0 {
+                self.missed_versions -= 1;
+                return said(503, &Value::Null);
+            }
             return match self.version_at(&request.host) {
                 Some(version) => said(200, &json!({"version": version})),
                 None => said(404, &Value::Null),

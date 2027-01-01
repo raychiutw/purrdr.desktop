@@ -11,10 +11,13 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, FocusHandle, FontWeight, Window, div};
 use jiff::Timestamp;
-use purrdr_desktop_core::{Action, Desktop, LogExport, State, Text, Token, diagnostic_log_name};
+use purrdr_desktop_core::{
+    Action, Desktop, LogExport, State, Text, Token, VersionCheck, diagnostic_log_name,
+};
 
 use crate::controls::ButtonLook as _;
 use crate::dialogs::OpensDialogs as _;
+use crate::files_parts::show_in_folder;
 use crate::new_version::new_version;
 use crate::parts::{Words, bordered_card, card, heading, note, paragraph};
 use crate::system::{System, running};
@@ -34,10 +37,9 @@ const NOT_INCLUDED: [Text; 4] = [
     Text::LogLacksKeys,
 ];
 
-const CLOSED_UNEXPECTEDLY: Mark = Mark::Caution;
-
 pub fn offer(state: &State, words: &Words, cx: &App) -> Option<Div> {
-    if state.diagnostics.closed_unexpectedly {
+    let asked_and_found = state.version_check == VersionCheck::Found && state.new_version.is_some();
+    if state.diagnostics.closed_unexpectedly && !asked_and_found {
         return Some(closed_unexpectedly(words, cx));
     }
     new_version(state, words, cx)
@@ -46,7 +48,7 @@ pub fn offer(state: &State, words: &Words, cx: &App) -> Option<Div> {
 fn closed_unexpectedly(words: &Words, cx: &App) -> Div {
     let title = h_flex()
         .gap(layout::GAP)
-        .child(div().flex_none().child(mark(CLOSED_UNEXPECTEDLY, cx)))
+        .child(div().flex_none().child(mark(Mark::Caution, cx)))
         .child(
             LiveRegion::new("closed-unexpectedly", words.get(Text::ClosedUnexpectedly))
                 .flex_1()
@@ -175,7 +177,7 @@ impl ExportingLog {
         let to_show = file.to_owned();
         let reveal = Button::new("reveal-log")
             .plain(cx)
-            .label(words.get(reveal_name(cx)))
+            .label(words.get(show_in_folder(cx)))
             .on_click(move |_, _, cx| cx.reveal_path(&to_show));
         let label = format!("{title} {name}");
         let shown = Self::told(label, Mark::Good, title, &name, Some(reveal), cx);
@@ -273,14 +275,6 @@ fn save_name(cx: &App) -> Text {
     }
 }
 
-fn reveal_name(cx: &App) -> Text {
-    match running(cx) {
-        System::Mac => Text::ShowInFinder,
-        System::Windows => Text::ShowInExplorer,
-        System::Linux => Text::ShowInFiles,
-    }
-}
-
 fn choose_place(cx: &mut App) {
     let folder = dirs::download_dir().or_else(dirs::home_dir);
     let folder = folder.unwrap_or_else(|| PathBuf::from("."));
@@ -292,14 +286,4 @@ fn choose_place(cx: &mut App) {
         }
     })
     .detach();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_unexpected_close_is_a_caution_rather_than_a_failure() {
-        assert_eq!(CLOSED_UNEXPECTEDLY, Mark::Caution);
-    }
 }

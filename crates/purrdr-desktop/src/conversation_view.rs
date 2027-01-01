@@ -33,8 +33,8 @@ use purrdr_desktop_core::{
     Formula, Hit, HitPlace, Host, HostCommand, HostPath, HostPicture, HostStatus, HostTrouble,
     Language, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId, SourceTrouble,
     State, StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct,
-    Viewer, WorkState, formulas_in, images, opens_outside, path_in_link, told_moment, told_time,
-    without_formula_marks, without_path_links,
+    Viewer, WorkState, formulas_in, images, opens_outside, path_in_link, told_moment,
+    told_moment_in_a_sentence, told_time, without_formula_marks, without_path_links,
 };
 
 use crate::attachments_view::takes_drops;
@@ -43,9 +43,9 @@ use crate::controls::{ButtonLook as _, edged};
 use crate::diagram_card::{diagram_card, failed_formula};
 use crate::drawings::{DrawLook, Drawings, HasDrawings, Sharpness};
 use crate::file_card::{self, Undrawable, file_card};
-use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
+use crate::find_bar::{self, HitMark, find_bar, marked, marks, nothing_found};
 use crate::formulas::Formulas;
-use crate::host_status::{about_herdr, moment_in_a_sentence, told};
+use crate::host_status::{about_herdr, told};
 use crate::keys::{CloseFinding, FindAfter, FindBefore, KeepComposing};
 use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_chat_view::mode_told;
@@ -538,6 +538,7 @@ impl ConversationView {
                 let label = without_path_links(text.trim());
                 let label = format!("{agent}: {}", without_formula_marks(&label));
                 let said = bubble(&id, label, Token::BubbleAgent, Token::OnBubbleAgent, cx)
+                    .max_w(layout::SAID_WIDTH)
                     .text_size(sized(layout::BODY_TEXT, size))
                     .relative()
                     .child(view.style(prose_style(cx)))
@@ -569,7 +570,10 @@ impl ConversationView {
             RowContent::Pictures(pictures) => self
                 .pictures(pictures, &row.id, false, cx)
                 .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
-            RowContent::OutsidePicture(picture) => outside_picture(&id, picture, &words, cx),
+            RowContent::OutsidePicture(picture) => {
+                let marks = marks(&picture.told, finding, &row.id, HitPlace::Text);
+                outside_picture(&id, picture, &marks, &words, cx)
+            }
             RowContent::UndrawablePicture(picture) => {
                 let card = self.chat.as_ref().map(|chat| {
                     let file = HostPath::new(chat.host(), picture.path.clone());
@@ -1425,7 +1429,7 @@ fn banner(
             .on_click(move |_, _, cx| source.act(PageAct::ReadAgain, cx))
     };
     let since = |at: Option<Timestamp>, text: Text| {
-        let time = moment_in_a_sentence(at?, &ZonedDateTime::now(), words);
+        let time = told_moment_in_a_sentence(at?, &ZonedDateTime::now(), words.0);
         Some(words.get(text).replace("{time}", &time))
     };
     let copy = |text| {
@@ -1463,7 +1467,9 @@ fn banner(
         HostStatus::Connecting | HostStatus::Connected if conversation.is_offline() => {
             Banner::calm(Text::Connecting, Mark::Waiting).and(copy(Text::ShowingOfflineCopyFirst))
         }
-        HostStatus::Connected if conversation.is_behind => Banner::waits(Text::ConversationBehind),
+        HostStatus::Connected if conversation.is_behind && state.is_open(&chat.key) => {
+            Banner::waits(Text::ConversationBehind)
+        }
         HostStatus::Connected if conversation.has_caught_up() => {
             Banner::calm(Text::ConversationUpToDate, Mark::Done)
         }
@@ -1775,7 +1781,7 @@ fn bubble(
 ) -> impl ParentElement + Styled + IntoElement + use<> {
     labelled(id.clone(), Role::Label, label.into())
         .min_w_0()
-        .max_w(layout::SAID_WIDTH)
+        .max_w_full()
         .px(layout::BUBBLE_INSET)
         .py(layout::BUBBLE_TOP)
         .rounded(layout::BUBBLE_RADIUS)
@@ -1866,22 +1872,6 @@ fn lines_of(state: &TextViewState, current: &[usize]) -> Vec<Bounds<Pixels>> {
 
 fn sized(text: Pixels, size: TextSize) -> Pixels {
     text * (f32::from(size.percent()) / 100.)
-}
-
-fn marked(
-    text: SelectableText,
-    colors: Vec<(Range<usize>, HighlightStyle)>,
-    marks: &[HitMark],
-    is_mine: bool,
-    cx: &App,
-) -> SelectableText {
-    let current = marks.iter().find(|mark| mark.is_current);
-    let marks = marks.iter().map(|mark| mark.style(is_mine, cx));
-    let text = text.highlights(combine_highlights(colors, marks));
-    match current {
-        Some(current) => text.reveal_range(current.range.clone()),
-        None => text,
-    }
 }
 
 fn code_card(

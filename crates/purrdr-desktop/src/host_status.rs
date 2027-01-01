@@ -1,9 +1,9 @@
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, div};
-use jiff::{Timestamp, ZonedDateTime};
+use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    ConnectionKind, Host, HostStatus, HostTrouble, Language, Text, Token, told_moment,
+    ConnectionKind, Host, HostStatus, HostTrouble, Text, Token, told_moment_in_a_sentence,
 };
 
 use crate::parts::{Words, paragraph, warning};
@@ -193,25 +193,12 @@ pub fn on_its_page(host: &Host, now: &ZonedDateTime, words: &Words) -> Brief {
     let Some(last) = last.filter(|_| told(host).hint.is_some() && brief.is_troubled) else {
         return brief;
     };
-    let time = moment_in_a_sentence(last, now, words);
+    let time = told_moment_in_a_sentence(last, now, words.0);
     let text = words.get(Text::LastConnected);
     let text = text
         .replace("{status}", &brief.text)
         .replace("{time}", &time);
     Brief { text, ..brief }
-}
-
-pub fn moment_in_a_sentence(at: Timestamp, now: &ZonedDateTime, words: &Words) -> String {
-    let time = told_moment(at, now, words.0);
-    match words.0 {
-        Language::English => within_a_sentence(&time),
-        Language::TraditionalChinese => time,
-    }
-}
-
-fn within_a_sentence(time: &str) -> String {
-    time.replace("Today", "today")
-        .replace("Yesterday", "yesterday")
 }
 
 fn brief_trouble(status: HostStatus, hint: Text) -> Text {

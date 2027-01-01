@@ -4,7 +4,7 @@ use gpui_kit::TestAppContext;
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
-use support::{Screen, add_host, type_text};
+use support::{Screen, add_host, mentions, type_text};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const EXPORT: &str = "changed-Sources/CSVExport.swift";
@@ -435,4 +435,85 @@ fn a_diff_an_old_host_cannot_give_says_to_update(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Couldn’t Load the Diff"));
     assert!(screen.shows(main, "Update the Host Service to See Changes"));
     assert!(!screen.shows(main, "Run this on the host:"));
+}
+
+#[gpui_kit::test]
+fn a_file_moved_to_another_folder_says_which(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let moved = [
+        FakeFile::renamed("Sources/Logo.swift", "Shared/Logo.swift"),
+        FakeFile::renamed("Sources/Old.swift", "Sources/New.swift"),
+    ];
+    screen.computer.host.changes().are("csv-dates", moved);
+    screen.press("cmd-r");
+    let read = screen.read_by_screen_reader(main);
+    for expected in [
+        "Logo.swift, Renamed · was Sources/Logo.swift",
+        "New.swift, Renamed · was Old.swift",
+    ] {
+        let is_read = read.iter().any(|read| read.starts_with(expected));
+        assert!(is_read, "{expected}: {read:?}");
+    }
+    screen.click(main, "changed-Shared/Logo.swift");
+    let told = "Renamed from Sources/Logo.swift to Shared/Logo.swift.";
+    assert!(mentions(&mut screen, main, told));
+}
+
+#[gpui_kit::test]
+fn the_next_change_starts_from_the_line_i_moved_to(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Windows, cx);
+    let main = screen.main;
+    screen.click(main, EXPORT);
+    screen.press("ctrl-shift-k");
+    screen.press("escape");
+    for _ in 0..8 {
+        screen.press("down");
+    }
+    screen.press("shift-f7");
+    screen.press("ctrl-shift-k");
+    type_text(&mut screen, "Why?");
+    screen.press("ctrl-enter");
+    let read = screen.read_by_screen_reader(main);
+    assert!(
+        read.contains(&"Your Comment · Line 42".to_owned()),
+        "{read:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_diff_that_cannot_be_read_again_says_so(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, EXPORT);
+    screen.computer.host.goes_offline();
+    screen.settle();
+    screen.click(main, "reload-changes");
+    assert!(screen.shows(main, "Couldn’t Load the Diff Again"));
+    assert!(screen.shows(main, "Line 19, Deleted, old()"));
+}
+
+#[gpui_kit::test]
+fn reloading_a_diff_keeps_where_i_scrolled_to(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let long = |lines: usize| {
+        let added: String = (0..lines).map(|line| format!("+line {line}\n")).collect();
+        let diff = format!("@@ -0,0 +1,{lines} @@\n{added}");
+        FakeFile::new("added", "Sources/CSVExport.swift", &diff)
+    };
+    host.changes().are("csv-dates", [long(400)]);
+    screen.click(main, "reload-changes");
+    screen.click(main, EXPORT);
+    screen.press("shift-cmd-k");
+    screen.press("escape");
+    for _ in 0..3 {
+        screen.press("pagedown");
+    }
+    assert!(!screen.has(main, ("diff-line", 1_usize)));
+    host.changes().are("csv-dates", [long(401)]);
+    screen.click(main, "reload-changes");
+    assert!(mentions(&mut screen, main, "+401 −0"));
+    assert!(!screen.has(main, ("diff-line", 1_usize)));
 }

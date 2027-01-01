@@ -12,10 +12,10 @@ use gpui_kit::{
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
-    CLOUDFLARE_TOKEN_PAGE, Desktop, Host, HostId, Language, NotOnRelay, RELAY_SETUP_COMMAND,
+    Blocked, CLOUDFLARE_TOKEN_PAGE, Desktop, Host, HostId, NotOnRelay, RELAY_SETUP_COMMAND,
     RelayAccount, RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup,
     RelaySetupStage, RelayStep, RelayTrouble, SettingsPage, State, Text, Token, Typed,
-    relay_service_version,
+    relay_service_version, told_whole_date,
 };
 
 use crate::add_host::step;
@@ -172,12 +172,7 @@ fn token_storage(cx: &App) -> (Text, Text) {
 }
 
 fn date(at: Timestamp, words: &Words) -> String {
-    let at = at.to_zoned_datetime(TimeZone::system());
-    let shown = match words.0 {
-        Language::English => at.strftime("%b %-d, %Y"),
-        Language::TraditionalChinese => at.strftime("%Y 年 %-m 月 %-d 日"),
-    };
-    shown.to_string()
+    told_whole_date(at.to_zoned_datetime(TimeZone::system()).date(), words.0)
 }
 
 fn version_told(service: &RelayService, words: &Words) -> String {
@@ -211,24 +206,31 @@ fn host_row(host: &Host, told: &str, end: Option<Button>, cx: &App) -> AnyElemen
         .into_any_element()
 }
 
+fn why_not(host: &Host, words: &Words) -> Option<&'static str> {
+    host.blocks_new_relay().map(|blocked| {
+        words.get(match blocked {
+            Blocked::ReadOnly => Text::OnlyWatching,
+            _ => Text::OfflineConnectFirst,
+        })
+    })
+}
+
 fn let_another_use(service: &RelayService, state: &State, words: &Words, cx: &App) -> AnyElement {
     let others = state.hosts.iter();
     let others = others.filter(|host| !service.hosts.contains(&host.id));
     let others: Vec<_> = others
-        .map(|host| (host.id.clone(), host.name.clone(), host.is_reached))
+        .map(|host| (host.id.clone(), host.name.clone(), why_not(host, words)))
         .collect();
-    let offline = words.get(Text::OfflineConnectFirst);
     let new_host = words.asking(Text::AddHostEllipsis, cx);
     let menu = move |_: &mut Window, _: &mut App| {
         let menu = others
             .iter()
-            .fold(Menu::new(), |menu, (id, name, reached)| {
+            .fold(Menu::new(), |menu, (id, name, why_not)| {
                 let id = id.clone();
-                let choice = Choice::new(name.clone()).disabled(!reached);
-                let choice = if *reached {
-                    choice
-                } else {
-                    choice.detail(offline)
+                let choice = Choice::new(name.clone()).disabled(why_not.is_some());
+                let choice = match why_not {
+                    Some(why_not) => choice.detail(*why_not),
+                    None => choice,
                 };
                 menu.choice(
                     choice.on_choose(move |_, cx| act(RelayAct::LetUse(Some(id.clone())), cx)),
@@ -501,10 +503,11 @@ fn ready(address: &str, found: Option<&str>, state: &State, words: &Words, cx: &
     let service = service(state, address);
     let hosts = state.hosts.iter().enumerate().map(|(place, host)| {
         let uses = service.is_some_and(|service| service.hosts.contains(&host.id));
-        let told = match (uses, host.is_reached) {
+        let why_not = why_not(host, words);
+        let told = match (uses, why_not) {
             (true, _) => words.get(Text::AlreadyUsesRelay).to_owned(),
-            (false, true) => in_brief(host, words).text,
-            (false, false) => words.get(Text::OfflineConnectFirst).to_owned(),
+            (false, Some(why_not)) => why_not.to_owned(),
+            (false, None) => in_brief(host, words).text,
         };
         let id = host.id.clone();
         let use_it = Button::new(("let-host-use", place))
@@ -512,7 +515,7 @@ fn ready(address: &str, found: Option<&str>, state: &State, words: &Words, cx: &
             .small()
             .label(words.asking(Text::UseEllipsis, cx))
             .accessibility_label(words.about(Text::LetHostUseRelay, &host.name))
-            .disabled(!host.is_reached)
+            .disabled(why_not.is_some())
             .on_click(move |_, _, cx| act(RelayAct::LetUse(Some(id.clone())), cx));
         host_row(host, &told, (!uses).then_some(use_it), cx)
     });

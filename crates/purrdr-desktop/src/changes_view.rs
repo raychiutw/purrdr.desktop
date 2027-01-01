@@ -490,7 +490,7 @@ fn kind_name(kind: &ChangeKind) -> Text {
 
 fn kind_and_folder(file: &ChangedFile, words: &Words) -> String {
     if let ChangeKind::Renamed { from } = &file.kind {
-        let from = from.rsplit('/').next().unwrap_or(from);
+        let from = file.old_name().unwrap_or(from);
         return words.about(Text::FileRenamedFrom, &one_line(from));
     }
     let kind = words.get(kind_name(&file.kind)).to_owned();

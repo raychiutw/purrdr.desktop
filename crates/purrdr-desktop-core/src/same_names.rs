@@ -52,6 +52,7 @@ pub(crate) struct ToPlace {
     pub is_folder: bool,
     pub size: u64,
     pub holds: Option<Counted>,
+    pub held_files: Vec<(String, u64)>,
     pub modified_at: Option<Timestamp>,
     pub choice: Option<SameName>,
 }

@@ -111,6 +111,11 @@ impl HerdrUpdate {
         self.progress.ask();
     }
 
+    pub(crate) fn ask_unless_under_way(&mut self) {
+        self.versions.ask_unless_under_way();
+        self.progress.ask_unless_under_way();
+    }
+
     pub(crate) fn start(&mut self) -> bool {
         let may = self.may_be_asked();
         if may {

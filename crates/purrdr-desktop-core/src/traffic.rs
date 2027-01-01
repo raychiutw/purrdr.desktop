@@ -151,11 +151,20 @@ pub fn told_bytes(bytes: u64) -> String {
 }
 
 pub fn told_date(date: Date, today: Date, language: Language) -> String {
-    let format = match (language, date.year() == today.year()) {
-        (Language::English, true) => "%b %-d",
-        (Language::English, false) => "%b %-d, %Y",
-        (Language::TraditionalChinese, true) => "%-m 月 %-d 日",
-        (Language::TraditionalChinese, false) => "%Y 年 %-m 月 %-d 日",
+    if date.year() != today.year() {
+        return told_whole_date(date, language);
+    }
+    let format = match language {
+        Language::English => "%b %-d",
+        Language::TraditionalChinese => "%-m 月 %-d 日",
+    };
+    date.strftime(format).to_string()
+}
+
+pub fn told_whole_date(date: Date, language: Language) -> String {
+    let format = match language {
+        Language::English => "%b %-d, %Y",
+        Language::TraditionalChinese => "%Y 年 %-m 月 %-d 日",
     };
     date.strftime(format).to_string()
 }

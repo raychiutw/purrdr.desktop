@@ -196,12 +196,13 @@ fn a_relay_set_up_elsewhere_is_found_and_not_made_twice() {
 fn a_lost_answer_is_looked_up_before_anything_is_done_again() {
     let mut running = asks_for_token();
     let cloudflare = cloudflare(&running);
-    cloudflare.has_relay(PERSONAL, "demo", OLD);
     cloudflare.loses_answers(1);
     submit(&mut running);
     is_ready(&running);
     let uploads = cloudflare.changes();
-    let uploads = uploads.iter().filter(|change| change.starts_with("PUT"));
+    let uploads = uploads
+        .iter()
+        .filter(|change| change.starts_with("PUT") && change.contains("/scripts/"));
     assert_eq!(uploads.count(), 1);
 }
 
@@ -277,4 +278,29 @@ fn a_token_that_cannot_be_kept_can_be_kept_later() {
     is_ready(&running);
     assert_eq!(cloudflare(&running).asked().len(), asked);
     assert_eq!(running.computer.secrets.count(), 1);
+}
+
+#[test]
+fn an_older_relay_set_up_elsewhere_is_added_and_not_updated_unasked() {
+    let mut running = asks_for_token();
+    let cloudflare = cloudflare(&running);
+    let address = cloudflare.has_relay(PERSONAL, "demo", OLD);
+    submit(&mut running);
+    let found = Some(OLD.to_owned());
+    assert_eq!(stage(&running), &RelaySetupStage::Ready { address, found });
+    assert_eq!(cloudflare.changes(), [""; 0]);
+    assert_eq!(cloudflare.relay_version_in(PERSONAL).as_deref(), Some(OLD));
+    assert_eq!(only(&running).standing, RelayStanding::HasUpdate);
+}
+
+#[test]
+fn an_older_relay_that_does_not_tell_its_version_at_once_is_not_updated() {
+    let mut running = asks_for_token();
+    let cloudflare = cloudflare(&running);
+    cloudflare.has_relay(PERSONAL, "demo", OLD);
+    cloudflare.misses_versions(1);
+    submit(&mut running);
+    is_ready(&running);
+    assert_eq!(cloudflare.changes(), [""; 0]);
+    assert_eq!(cloudflare.relay_version_in(PERSONAL).as_deref(), Some(OLD));
 }

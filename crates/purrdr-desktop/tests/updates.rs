@@ -3,10 +3,10 @@ mod support;
 use std::time::Duration;
 
 use gpui_kit::{TestAppContext, px};
-use purrdr_desktop::{COMMANDS, System, reopen};
+use purrdr_desktop::{System, reopen};
 use purrdr_desktop_core::{Action, Language, LanguageChoice, Viewer};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeRelease};
-use support::{Notices, Screen, add_host, strike, type_text};
+use support::{Notices, Screen, add_host, check_for_updates, strike, type_text};
 
 fn check(screen: &mut Screen) {
     screen.choose("Check for Updates…");
@@ -162,15 +162,6 @@ fn a_failed_check_on_a_mac_can_be_tried_again(cx: &mut TestAppContext) {
     assert!(screen.can_choose("Check for Updates…"));
 }
 
-fn check_from_command(screen: &mut Screen) {
-    let main = screen.main;
-    let mut actions = COMMANDS.iter().filter_map(|command| command.action());
-    let check = actions.find(|action| action.name() == "purrdr::CheckForUpdates");
-    screen.step(main, |window, cx| {
-        window.dispatch_action(check.expect("檢查更新"), cx);
-    });
-}
-
 #[gpui_kit::test]
 fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Linux, cx);
@@ -178,7 +169,7 @@ fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
     let github = screen.computer.github.clone();
     let offline = "Can’t reach GitHub. Make sure this computer is online, then try again.";
     github.is_offline(true);
-    check_from_command(&mut screen);
+    check_for_updates(&mut screen);
     assert!(screen.shows(main, "Couldn’t Check for Updates"));
     assert!(screen.shows(main, offline));
     github.is_offline(false);

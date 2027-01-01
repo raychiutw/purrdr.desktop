@@ -218,44 +218,56 @@ fn measured(path: PathBuf) -> Result<ToPlace, (String, FilesTrouble)> {
         return Err((shown, FilesTrouble::InvalidName));
     };
     match path.metadata() {
-        Ok(about) => Ok(ToPlace {
-            name,
-            is_folder: about.is_dir(),
-            size: if about.is_dir() { 0 } else { about.len() },
-            holds: about.is_dir().then(|| held_in(&path)).flatten(),
-            modified_at: about
-                .modified()
-                .ok()
-                .and_then(|at| Timestamp::try_from(at).ok()),
-            choice: None,
-            source: Source::Here(path),
-        }),
+        Ok(about) => {
+            let held = about.is_dir().then(|| held_in(&path));
+            let (holds, held_files) = held.unwrap_or_default();
+            Ok(ToPlace {
+                name,
+                is_folder: about.is_dir(),
+                size: if about.is_dir() { 0 } else { about.len() },
+                holds,
+                held_files,
+                modified_at: about
+                    .modified()
+                    .ok()
+                    .and_then(|at| Timestamp::try_from(at).ok()),
+                choice: None,
+                source: Source::Here(path),
+            })
+        }
         Err(_) => Err((shown, FilesTrouble::ThisComputer)),
     }
 }
 
-fn held_in(folder: &Path) -> Option<Counted> {
-    let mut held = Counted {
-        files: 0,
-        folders: 0,
-    };
+fn held_in(folder: &Path) -> (Option<Counted>, Vec<(String, u64)>) {
+    let (mut folders, mut is_whole) = (0, true);
+    let mut files = Vec::new();
     let mut waiting = vec![folder.to_owned()];
     while let Some(folder) = waiting.pop() {
-        for item in folder.read_dir().ok()? {
-            let item = item.ok()?;
-            let kind = item.file_type().ok()?;
+        let Ok(items) = folder.read_dir() else {
+            is_whole = false;
+            continue;
+        };
+        for item in items {
+            let about = item.and_then(|item| Ok((item.file_type()?, item.metadata()?.len(), item)));
+            let Ok((kind, size, item)) = about else {
+                is_whole = false;
+                continue;
+            };
             if kind.is_dir() {
-                held.folders += 1;
+                folders += 1;
                 waiting.push(item.path());
             } else if kind.is_file() {
-                held.files += 1;
-            }
-            if held.files + held.folders > MOST_COUNTED {
-                return None;
+                files.push((item.file_name().to_string_lossy().into_owned(), size));
             }
         }
     }
-    Some(held)
+    let held = Counted {
+        files: files.len() as u64,
+        folders,
+    };
+    is_whole &= held.files + held.folders <= MOST_COUNTED;
+    (is_whole.then_some(held), files)
 }
 
 impl ToChange {
@@ -475,6 +487,7 @@ impl ToPlace {
             is_folder: item.is_folder,
             size: item.size.unwrap_or_default(),
             holds: None,
+            held_files: Vec::new(),
             modified_at: item.modified_at,
             choice: None,
         }
@@ -484,6 +497,8 @@ impl ToPlace {
         let Source::Here(from) = self.source else {
             return None;
         };
+        let held = self.held_files.iter().map(|(_, size)| size);
+        let size = self.size + held.sum::<u64>();
         Some(ToStart {
             task: Task::Upload {
                 from,
@@ -492,11 +507,19 @@ impl ToPlace {
             },
             name: self.name,
             is_folder: self.is_folder,
-            size: self.size,
+            size,
             files: self.holds.map(|held| held.files),
             opens: None,
             trouble: None,
         })
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = (&str, u64)> {
+        let itself = (self.name.as_str(), self.size);
+        let held = self.held_files.iter();
+        [itself]
+            .into_iter()
+            .chain(held.map(|(name, size)| (name.as_str(), *size)))
     }
 
     fn on_host(&self) -> Option<String> {

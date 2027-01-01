@@ -255,7 +255,7 @@ impl ContextBook {
 
     pub fn reload(&mut self) {
         if let Some(seen) = &mut self.seen {
-            seen.is_due = true;
+            seen.is_due |= !seen.is_reading;
             seen.plan_due = Some(Asked::Anew);
         }
     }

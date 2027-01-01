@@ -158,9 +158,24 @@ impl HostFile {
         self.size.is_some_and(|size| size > limit).then_some(limit)
     }
 
-    pub fn saves_too_large(&self) -> bool {
+    fn can_be_saved_whole(&self) -> bool {
         let can_save = self.too_large.and_then(|too_large| too_large.can_save);
-        can_save == Some(true) && self.over_the_limit().is_none()
+        can_save == Some(true)
+    }
+
+    pub fn saves_too_large(&self) -> bool {
+        self.can_be_saved_whole() && self.over_the_limit().is_none()
+    }
+
+    pub fn limit_passed_to_save(&self) -> Option<u64> {
+        self.over_the_limit().filter(|_| self.can_be_saved_whole())
+    }
+
+    pub fn is_refused_to_open(&self) -> bool {
+        matches!(
+            self.stage,
+            FileStage::Failed(FileTrouble::IsProgram | FileTrouble::NotRecognized)
+        )
     }
 
     pub fn cannot_tell_if_saved(&self) -> bool {
@@ -282,9 +297,7 @@ async fn got(
     went_on: impl Fn(FileProgress),
 ) -> Result<Got, FileTrouble> {
     let found = match connection.find_file(file.path()).await {
-        Err(Error::FileTooLarge { size })
-            if matches!(act, FileAct::Look | FileAct::Show) && file.is_picture() =>
-        {
+        Err(Error::FileTooLarge { size }) => {
             let details = connection.file_details(file.path()).await.ok();
             let too_large = TooLargeFile {
                 size: details.as_ref().and_then(|details| details.size).or(size),
@@ -607,11 +620,7 @@ impl HostFiles {
             let hold = Hold::new();
             let shown = self.shown.get(file);
             let kind = shown.map_or(file.kind(), |shown| shown.kind(file));
-            let can_save = |shown: &&HostFile| {
-                let too_large = shown.too_large;
-                too_large.and_then(|large| large.can_save) == Some(true)
-            };
-            let large = shown.filter(can_save);
+            let large = shown.filter(|shown| shown.can_be_saved_whole());
             to_read.push(ToReadFile {
                 large: large.map(|_| LargeFile {
                     over_relay: over_relay(&file.host),

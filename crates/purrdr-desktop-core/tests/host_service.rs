@@ -465,3 +465,15 @@ fn nothing_of_a_removed_host_is_shown() {
     running.remove_first();
     assert_eq!(running.state().host_upkeep, None);
 }
+
+#[test]
+fn reloading_again_before_the_answer_does_not_ask_twice() {
+    let (mut running, studio) = with_its_page();
+    studio.upkeep().holds(STATUS);
+    let id = running.state().hosts[0].id.clone();
+    running.apply(Action::ReloadHost(id.clone()));
+    running.apply(Action::ReloadHost(id));
+    studio.upkeep().answers();
+    running.settle();
+    assert_eq!(studio.upkeep().times_asked(STATUS), 2);
+}

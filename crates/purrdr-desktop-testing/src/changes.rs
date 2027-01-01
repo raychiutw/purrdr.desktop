@@ -10,6 +10,7 @@ struct Records {
     branch: Option<String>,
     files: Vec<FakeFile>,
     is_incomplete: bool,
+    fails_alone: bool,
     times_read: usize,
 }
 
@@ -104,6 +105,10 @@ impl FakeChanges {
         self.records().is_incomplete = true;
     }
 
+    pub fn cannot_be_read_alone(&self) {
+        self.records().fails_alone = true;
+    }
+
     pub fn times_read(&self) -> usize {
         self.records().times_read
     }
@@ -112,6 +117,11 @@ impl FakeChanges {
         let mut records = self.records();
         if asked["type"] == "git.diff" && asked["path"].is_null() {
             records.times_read += 1;
+        }
+        if records.fails_alone && asked["type"] == "git.diff" && !asked["path"].is_null() {
+            let code = json!({"type": "error", "code": "internal_error", "message": "?",
+                "request_id": asked["request_id"]});
+            return Some(vec![code]);
         }
         let mut answer = match asked["type"].as_str()? {
             "git.status" if records.branch.is_some() => json!({

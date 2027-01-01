@@ -17,7 +17,7 @@ use crate::cause::{Cause, Refusal};
 use crate::folder_picker::{FolderName, FolderPicker, Listed, Picking, ToList};
 use crate::host_book::Hosts;
 use crate::launch_choices::Setting;
-use crate::new_chat::Leaving;
+use crate::new_chat::{BEFORE_READING_AGAIN, Leaving};
 use crate::relay_access::PairingMark;
 use crate::tools_here::HostTools;
 use crate::{
@@ -626,6 +626,7 @@ struct Form {
     sent: Option<Sent>,
     may_be_made: bool,
     choices: Look<AgentChoices>,
+    choices_wait: Option<u64>,
     bots: Look<Vec<SourceBot>>,
     picking: Option<Picking>,
     new_folder: Option<FolderForm>,
@@ -858,8 +859,10 @@ impl NewInSources {
                 }
             }
             Reply::Choices(choices) => {
+                let choices = choices.or_else(|error| form.choices_without_models().ok_or(error));
+                let had_read = form.choices.get().is_some();
                 if form.choices.told(ticket, choices) {
-                    form.found_choices();
+                    form.found_choices(had_read);
                 }
             }
             Reply::Bots(bots) => {
@@ -1014,19 +1017,35 @@ impl NewInSources {
         }
     }
 
-    pub fn take_waits(&mut self) -> Option<(u64, Duration)> {
-        let Stage::Arriving { wait, .. } = &mut self.form.as_mut()?.stage else {
-            return None;
+    pub fn take_waits(&mut self) -> Vec<(u64, Duration)> {
+        let Some(form) = &mut self.form else {
+            return Vec::new();
         };
-        if wait.is_some() {
-            return None;
-        }
-        self.last_ticket += 1;
-        *wait = Some(self.last_ticket);
-        Some((self.last_ticket, LONGEST_ARRIVAL))
+        let reads_again = form.reads_choices_again();
+        let arriving = match &mut form.stage {
+            Stage::Arriving { wait, .. } => Some((wait, LONGEST_ARRIVAL)),
+            _ => None,
+        };
+        let choices = reads_again.then_some((&mut form.choices_wait, BEFORE_READING_AGAIN));
+        let waits = arriving.into_iter().chain(choices);
+        let last_ticket = &mut self.last_ticket;
+        waits
+            .filter(|(wait, _)| wait.is_none())
+            .map(|(wait, time)| {
+                *last_ticket += 1;
+                *wait = Some(*last_ticket);
+                (*last_ticket, time)
+            })
+            .collect()
     }
 
     pub fn waited(&mut self, ticket: u64) {
+        if let Some(form) = &mut self.form
+            && form.choices_wait.take_if(|wait| *wait == ticket).is_some()
+            && form.reads_choices_again()
+        {
+            form.choices.again();
+        }
         if let Some(form) = &mut self.form
             && matches!(form.stage, Stage::Arriving { wait, .. } if wait == Some(ticket))
         {
@@ -1194,6 +1213,7 @@ impl Form {
             sent: None,
             may_be_made: false,
             choices: Look::new(),
+            choices_wait: None,
             bots: Look::new(),
             picking: None,
             new_folder: None,
@@ -1286,6 +1306,21 @@ impl Form {
         self.bots.again();
     }
 
+    fn choices_without_models(&self) -> Option<AgentChoices> {
+        let known = self.choices.get().filter(|known| known.models.is_none());
+        known.cloned()
+    }
+
+    fn cannot_read_models(&self) -> bool {
+        self.choices.error().is_some() || self.choices_without_models().is_some()
+    }
+
+    fn reads_choices_again(&self) -> bool {
+        let launch = self.launch_of_agent();
+        let is_unread = launch.is_some_and(|it| matches!(it.models, Setting::Unreadable { .. }));
+        is_unread && self.choices.is_done() && self.can_edit()
+    }
+
     fn look_at_failures_again(&mut self) {
         self.projects.again_if_failed();
         self.agents.again_if_failed();
@@ -1361,7 +1396,7 @@ impl Form {
         if self.place != place {
             self.place = place;
             self.agents.again();
-            if self.choices.error().is_some() {
+            if self.cannot_read_models() {
                 self.choices = Look::new();
             }
             self.choices.again();
@@ -1558,15 +1593,17 @@ impl Form {
         self.starts_over_with_choices();
     }
 
-    fn found_choices(&mut self) {
+    fn found_choices(&mut self, had_read: bool) {
         let filled = self.filled();
         let is_as_sent = self.sent.as_ref().is_some_and(|it| it.filled == filled);
-        let modes = self.choices.get().map(|known| &known.permission_modes);
-        let is_usual = |modes: &Vec<PermissionMode>| modes.contains(&PermissionMode::Manual);
-        if self.mode.is_none() && modes.is_some_and(is_usual) {
-            self.mode = Some(PermissionMode::Manual);
-        }
+        let has_chosen_the_default = had_read && self.mode.is_none();
         self.drop_what_is_not_offered();
+        let modes = self.choices.get().map(|known| &known.permission_modes);
+        let is_usual = modes.is_some_and(|modes| modes.contains(&PermissionMode::Manual));
+        if self.mode.is_none() && is_usual && !has_chosen_the_default {
+            self.mode = Some(PermissionMode::Manual);
+            self.drop_what_is_not_offered();
+        }
         let filled = self.filled();
         if let Some(sent) = self.sent.as_mut().filter(|_| is_as_sent) {
             sent.filled = filled;
@@ -1740,7 +1777,7 @@ impl Form {
 
     fn is_loading(&self) -> bool {
         let loads_choices =
-            self.agent.is_some() && !self.choices.is_done() && self.choices.error().is_none();
+            self.agent.is_some() && !self.choices.is_done() && !self.cannot_read_models();
         let loads_choices = loads_choices && self.takes(PlainChatFieldName::Model);
         let loads_agent = !self.agents.is_done() || loads_choices;
         match self.item {

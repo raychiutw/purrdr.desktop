@@ -15,25 +15,12 @@ use crate::{Chat, ChatAbilities, ChatKey, ChatStatus};
 
 const FORMAT: u32 = 1;
 const MOST_CHATS: usize = 200;
-const MEGABYTE: u64 = 1024 * 1024;
-pub(crate) const MOST_BYTES: u64 = 32 * MEGABYTE;
+pub(crate) const MOST_BYTES: u64 = 32_000_000;
 const MOST_BYTES_OF_A_CHAT: usize = 4 * 1024 * 1024;
 const LONGEST_FIRST_LINE: u64 = 64 * 1024;
 const EXTENSION: &str = "jsonl";
 const HASH_START: u64 = 0xcbf2_9ce4_8422_2325;
 const HASH_STEP: u64 = 0x0000_0100_0000_01b3;
-
-pub fn told_size(size: u64) -> String {
-    let (size, unit) = if size < MEGABYTE {
-        (size.div_ceil(1024) * 10, "KB")
-    } else {
-        ((size * 10).div_ceil(MEGABYTE), "MB")
-    };
-    match size % 10 {
-        0 => format!("{} {unit}", size / 10),
-        tenth => format!("{}.{tenth} {unit}", size / 10),
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]

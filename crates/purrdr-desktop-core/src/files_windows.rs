@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -113,7 +113,7 @@ pub enum FilesQuestion {
     UseRelay {
         count: usize,
         name: String,
-        size: u64,
+        size: Option<u64>,
     },
     TooLarge(TooLarge),
     SameName(SameNameQuestion),
@@ -233,6 +233,10 @@ impl FilesWindow {
             && self.is_read
     }
 
+    pub fn may_send(&self, transfer: &Transfer) -> bool {
+        !(self.is_read_only && transfer.is_upload)
+    }
+
     pub fn can_download(&self) -> bool {
         self.is_reached && !self.selected.is_empty()
     }
@@ -345,12 +349,39 @@ struct Open {
     placing: Option<Placing>,
     measuring: Option<(u64, String, Vec<PathBuf>)>,
     measuring_is_sent: bool,
+    to_measure: VecDeque<(String, Vec<PathBuf>)>,
     deleting: Option<ToDelete>,
     changing: Option<(u64, ToChange)>,
     to_change: Option<ToChange>,
     makes_folder_for_picking: bool,
     left: Option<ToChange>,
     outcome: Option<FilesOutcome>,
+}
+
+struct ToDownload {
+    path: String,
+    is_folder: bool,
+    size: u64,
+}
+
+impl ToDownload {
+    fn unlisted(path: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            is_folder: false,
+            size: 0,
+        }
+    }
+}
+
+impl From<&FileItem> for ToDownload {
+    fn from(item: &FileItem) -> Self {
+        Self {
+            path: item.path.clone(),
+            is_folder: item.is_folder,
+            size: item.size.unwrap_or_default(),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -596,9 +627,9 @@ impl FilesWindows {
 
     pub fn reload(&mut self, host: &HostId) {
         let kept = self.kept(host);
-        kept.roots_due = true;
+        kept.roots_due |= !kept.roots_under_way;
         if let Some(open) = &mut kept.open {
-            open.browsing.reload();
+            open.browsing.reload_if_idle();
         }
     }
 
@@ -673,8 +704,8 @@ impl FilesWindows {
             }
             FilesAct::LoadMore => browsing.load_more(),
             FilesAct::Reload => {
-                kept.roots_due = true;
-                browsing.reload();
+                kept.roots_due |= !kept.roots_under_way;
+                browsing.reload_if_idle();
             }
             FilesAct::DismissOutside => open.outside = None,
             FilesAct::DismissProtected => {}
@@ -696,9 +727,14 @@ impl FilesWindows {
                 }
             }
             FilesAct::Download { paths, into } => {
-                let items = paths.iter().filter_map(|path| browsing.item(path));
-                let items: Vec<_> = items.cloned().collect();
-                self.download(host, &items, &into);
+                let roots = &kept.roots.folders;
+                let is_inside = |path: &str| roots.iter().any(|root| is_within(path, &root.path));
+                let items = paths.iter().filter_map(|path| match browsing.item(path) {
+                    Some(item) => Some(ToDownload::from(item)),
+                    None => is_inside(path).then(|| ToDownload::unlisted(path)),
+                });
+                let items = items.collect();
+                self.download(host, items, &into);
             }
             FilesAct::NewFolder => {
                 if may_change
@@ -841,12 +877,17 @@ impl FilesWindows {
                 let into = into.filter(|into| browsing.item(into).is_some_and(|to| to.is_folder));
                 if may_change
                     && has(Capability::FolderUploads)
-                    && open.measuring.is_none()
-                    && open.placing.is_none()
                     && let Some(into) = into.or(browsing.folder.clone())
                 {
-                    open.measuring_is_sent = false;
-                    open.measuring = Some((0, into, from));
+                    let goes_on = open.measuring.is_some()
+                        || open.placing.is_some()
+                        || open.asking.is_some()
+                        || !open.to_measure.is_empty();
+                    if !goes_on {
+                        open.outcome
+                            .take_if(|told| told.change == FileChange::Upload);
+                    }
+                    open.to_measure.push_back((into, from));
                 }
             }
             FilesAct::CancelTransfer(id) => self.transfers.cancel(id),
@@ -965,19 +1006,17 @@ impl FilesWindows {
         self.transfers.add(host, vec![to_start]);
     }
 
-    fn download(&mut self, host: &HostId, items: &[FileItem], into: &Path) {
+    fn download(&mut self, host: &HostId, items: Vec<ToDownload>, into: &Path) {
         let kept = self.kept(host);
-        let sizes = items.iter();
-        let sizes = sizes.map(|item| (name_of(&item.path), item.size.unwrap_or_default()));
+        let sizes = items.iter().map(|item| (name_of(&item.path), item.size));
         kept.is_too_large(sizes, Way::Download);
         let limit = kept.limits.map_or(u64::MAX, |limits| limits.download);
-        let items = items.iter();
-        let items = items.filter(|item| item.size.unwrap_or_default() <= limit);
+        let items = items.into_iter().filter(|item| item.size <= limit);
         let items = items.map(|item| ToStart {
             task: Task::download(&item.path, into),
             name: name_of(&item.path).to_owned(),
             is_folder: item.is_folder,
-            size: item.size.unwrap_or_default(),
+            size: item.size,
             files: None,
             opens: None,
             trouble: None,
@@ -992,10 +1031,12 @@ impl FilesWindows {
             .filter(|kept| kept.status == crate::TransferStatus::AsksAboutRelay);
         let first = asking.next()?;
         let rest: Vec<_> = asking.collect();
+        let sizes = [first].into_iter().chain(rest.iter().copied());
+        let sizes = sizes.map(|kept| (kept.total > 0).then_some(kept.total));
         Some(FilesQuestion::UseRelay {
             count: rest.len() + 1,
             name: first.name.clone(),
-            size: first.total + rest.iter().map(|kept| kept.total).sum::<u64>(),
+            size: sizes.sum(),
         })
     }
 
@@ -1121,8 +1162,7 @@ impl FilesWindows {
                 if open.measuring.take_if(is_it).is_none() {
                     return;
                 }
-                let sizes = measured.iter().flatten();
-                let sizes = sizes.map(|item| (item.name.as_str(), item.size));
+                let sizes = measured.iter().flatten().flat_map(ToPlace::files);
                 kept.is_too_large(sizes, Way::Upload);
                 let limit = kept.limits.map_or(u64::MAX, |limits| limits.upload);
                 measured.retain(|item| {
@@ -1382,6 +1422,14 @@ impl Open {
                 deleting.paths.clone(),
             ));
         }
+        if self.measuring.is_none()
+            && self.placing.is_none()
+            && self.asking.is_none()
+            && let Some((into, paths)) = self.to_measure.pop_front()
+        {
+            self.measuring_is_sent = false;
+            self.measuring = Some((0, into, paths));
+        }
         if let Some((ticket, into, paths)) = &mut self.measuring
             && !self.measuring_is_sent
         {
@@ -1461,7 +1509,9 @@ impl Open {
         measured: Vec<Result<ToPlace, (String, FilesTrouble)>>,
         can_choose: bool,
     ) {
-        let mut outcome = FilesOutcome::of(FileChange::Upload);
+        let before = self.outcome.take();
+        let before = before.filter(|told| told.change == FileChange::Upload);
+        let mut outcome = before.unwrap_or_else(|| FilesOutcome::of(FileChange::Upload));
         let mut items = Vec::new();
         for item in measured {
             match item {

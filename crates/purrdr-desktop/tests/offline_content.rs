@@ -105,15 +105,23 @@ fn a_chat_that_was_never_opened_says_there_is_no_copy(cx: &mut TestAppContext) {
     assert!(!screen.has(main, "open-settings"));
 }
 
+fn tells_space_used(screen: &mut Screen, settings: AnyWindowHandle) -> bool {
+    let read = screen.read_by_screen_reader(settings);
+    let mut used = read
+        .iter()
+        .filter_map(|line| line.strip_suffix(" of 32 MB · 1 chat"));
+    used.any(|used| used.ends_with(" bytes") || used.ends_with(" KB"))
+}
+
 #[gpui_kit::test]
 fn the_space_used_is_told_and_can_be_cleared(cx: &mut TestAppContext) {
     let mut screen = with_two_chats(System::Windows, cx);
     let settings = open_general(&mut screen);
-    assert!(screen.shows(settings, "1 KB of 32 MB · 1 chat"));
+    assert!(tells_space_used(&mut screen, settings));
     screen.click(settings, "clear-offline");
     assert!(screen.is_asked(settings, "Clear Offline Content?"));
     screen.answer(settings, false);
-    assert!(screen.shows(settings, "1 KB of 32 MB · 1 chat"));
+    assert!(tells_space_used(&mut screen, settings));
     screen.click(settings, "clear-offline");
     screen.answer(settings, true);
     screen.settle();

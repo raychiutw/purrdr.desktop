@@ -44,7 +44,7 @@ use crate::host_setup::ToRemoveService;
 use crate::host_versions::{NeedsUpdate, VersionGap};
 use crate::hosts::host_name;
 use crate::mode_check::BETWEEN_READS;
-use crate::new_chat::{Arrived, Leaving, NewChats};
+use crate::new_chat::{Arrived, Barrier, Leaving, NewChats};
 use crate::new_devices::NewDevices;
 use crate::new_in_source::{ArrivedInSource, NewInSources, ToMake};
 use crate::notes::{self, Notes};
@@ -95,14 +95,14 @@ use crate::{
     NetworkTraffic, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewFolderAct, NewInSource,
     NewItem, NewItemAct, NewItems, NewVersion, NewWorktree, NotOnRelay, NotSent, NoteAct,
     NoteNumber, Notification, NotificationKind, NotificationPermission, NotificationTag,
-    OfflineContent, OpenDiff, Outgoing, OutgoingId, OutgoingStatus, OutputShown, Page, PageAct,
-    PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct,
-    RelayFarewell, RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard,
-    RequestKey, RequestNotice, Review, ReviewAct, ReviewBlocked, SecretFinding, Services,
-    SettingsPage, SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct,
-    SourceTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
-    TerminalColors, TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor,
-    TextSize, ThisComputer, ToAttach, ToolOnHost, ToolStanding, TrafficAct, Typed, Update, Updates,
+    OfflineContent, OpenDiff, Outgoing, OutgoingId, OutgoingStatus, Page, PageAct, PairingFailure,
+    PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct, RelayFarewell,
+    RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard, RequestKey,
+    RequestNotice, Review, ReviewAct, ReviewBlocked, SecretFinding, Services, SettingsPage,
+    SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, SourceTrouble, Step,
+    TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalColors,
+    TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor, TextSize,
+    ThisComputer, ToAttach, ToolOnHost, ToolStanding, TrafficAct, Typed, Update, Updates,
     UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged,
     WindowEnd, WindowPlacement, WorkToStop, WorkflowId, WorktreeAct,
 };
@@ -134,6 +134,7 @@ pub enum Action {
     OpenDiff(String),
     StepFile(Step),
     StepChange(Step),
+    PointAtRow(usize),
     OnReview(ReviewAct),
     LeavePage,
     StopAgent(ChatKey, TaskId),
@@ -1736,6 +1737,7 @@ impl Desktop {
                 self.changes.open(&path);
             }
             Action::StepFile(step) => self.changes.step_file(step),
+            Action::PointAtRow(row) => self.changes.point_at(row),
             Action::StepChange(step) => self.changes.step_change(step),
             Action::OnReview(act) => self.on_review(act),
             Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),
@@ -2444,7 +2446,7 @@ impl Desktop {
                     self.hosts.read_again(&Reader::Page(viewer.clone()), host);
                 }
             }
-            Some(Page::Output(output)) => output.shown = OutputShown::Loading,
+            Some(Page::Output(output)) => output.read_again(),
             Some(Page::Workflow(_)) | None => {}
         }
     }
@@ -3413,7 +3415,7 @@ impl Desktop {
                 outbox.add_to_draft(&draft);
             }
         }
-        if let Some((ticket, time)) = self.new_in_sources.take_waits() {
+        for (ticket, time) in self.new_in_sources.take_waits() {
             self.runner.start(Work::WaitForNewChat(ticket, time));
         }
         let now = Timestamp::try_from(self.runner.now()).ok();
@@ -3474,7 +3476,15 @@ impl Desktop {
             }
             None => {}
         }
-        self.state.new_chat = self.new_chats.shown(&self.hosts);
+        let mut shown = self.new_chats.shown(&self.hosts);
+        if let Some(new) = &mut shown
+            && new.barrier == Some(Barrier::Herdr)
+            && self.hosts.lacks_herdr(&new.host)
+            && self.new_items_on(Some(&new.host)).has_no_tool()
+        {
+            new.barrier = Some(Barrier::NoTool);
+        }
+        self.state.new_chat = shown;
     }
 
     fn keep_mode_check(&mut self) {
@@ -4758,7 +4768,7 @@ impl Desktop {
     fn reload_host(&mut self, host: &HostId) {
         self.upkeep.read_again(host);
         self.files_windows.reload(host);
-        self.shells.read_again(host);
+        self.shells.reload(host);
         for work in self.hosts.reload(host) {
             self.runner.start(work);
         }

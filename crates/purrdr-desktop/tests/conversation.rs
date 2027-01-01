@@ -399,3 +399,26 @@ fn what_happened_while_i_was_away_can_be_folded_with_the_keyboard(cx: &mut TestA
     assert!(shows(&mut screen, "Claude Code: Measured it."));
     assert!(shows(&mut screen, LAST));
 }
+
+#[gpui_kit::test]
+fn what_i_said_takes_the_width_it_needs_up_to_a_limit(cx: &mut TestAppContext) {
+    let long = "word ".repeat(200);
+    let long = long.trim_end();
+    let mut screen = reading(
+        vec![
+            FakeMessage::user("u1", "Hi"),
+            FakeMessage::user("u2", "Do the first one"),
+            FakeMessage::user("u3", long),
+            FakeMessage::agent("a1", "| A | B |\n|---|---|\n| 1 | 2 |"),
+        ],
+        cx,
+    );
+    screen.resize_to(1080., 1400.);
+    let word = bounds(&mut screen, "You: Hi");
+    let short = bounds(&mut screen, "You: Do the first one");
+    assert_eq!(short.size.height, word.size.height);
+    let long = bounds(&mut screen, &format!("You: {long}"));
+    let widest = bounds(&mut screen, "Table").size.width;
+    assert!((long.size.width - widest).abs() <= px(1.), "{long:?}");
+    assert_eq!(long.right(), short.right());
+}

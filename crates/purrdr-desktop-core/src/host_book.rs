@@ -957,6 +957,11 @@ impl Hosts {
         self.host(id).map(Kept::status)
     }
 
+    pub fn lacks_herdr(&self, id: &HostId) -> bool {
+        let trouble = self.host(id).and_then(Kept::herdr_trouble);
+        trouble == Some(HostTrouble::HerdrMissing)
+    }
+
     pub fn waits_for_the_list(&self, chat: &ChatKey) -> bool {
         let host = self.host(chat.host());
         host.is_some_and(|host| match chat.source() {

@@ -31,7 +31,6 @@ pub enum ShellAct {
     Close(ShellKey),
     OpenAnotherIn(ShellKey),
     Answer(bool),
-    Reload,
     DismissTrouble,
 }
 
@@ -238,7 +237,6 @@ impl Shells {
                 }
                 _ => {}
             },
-            ShellAct::Reload => self.read_again(host),
             ShellAct::DismissTrouble => {
                 if let Some(kept) = self.kept.get_mut(host) {
                     kept.not_ended = None;
@@ -307,7 +305,15 @@ impl Shells {
     }
 
     pub fn read_again(&mut self, host: &HostId) {
-        self.kept.entry(host.clone()).or_default().is_due = true;
+        let kept = self.kept.entry(host.clone()).or_default();
+        kept.is_due = true;
+    }
+
+    pub fn reload(&mut self, host: &HostId) {
+        let is_under_way = self.kept.get(host).is_some_and(|kept| kept.is_under_way);
+        if !is_under_way {
+            self.read_again(host);
+        }
     }
 
     pub fn show_on_page(&mut self, host: Option<HostId>) {

@@ -4,10 +4,10 @@ use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, FontWeight, div};
 use jiff::ZonedDateTime;
-use purrdr_desktop_core::{Action, Host, Language, State, Text};
+use purrdr_desktop_core::{Action, Host, Language, State, Text, told_moment_in_a_sentence};
 
 use crate::controls::ButtonLook as _;
-use crate::host_status::{in_brief, method, moment_in_a_sentence, trouble_mark};
+use crate::host_status::{in_brief, method, trouble_mark};
 use crate::parts::{Words, card, left_behind, note, paragraph, set_apart, warning};
 use crate::system::habits;
 use crate::{app, host_icon, layout, relay_rows};
@@ -71,7 +71,7 @@ fn not_read(state: &State, words: &Words, cx: &App) -> Option<Div> {
         match read_at.filter(|_| host.is_reached) {
             Some(at) => words
                 .about(Text::HostShowsWhatWasRead, &host.name)
-                .replace("{time}", &moment_in_a_sentence(at, &now, words)),
+                .replace("{time}", &told_moment_in_a_sentence(at, &now, words.0)),
             None if host.is_reached => words.about(Text::HostDidNotReport, &host.name),
             None => words.about(Text::HostOutOfReach, &host.name),
         }

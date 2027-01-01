@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use purrdr_desktop_core::{
     Action, ConversationPhase, Language, NoOfflineCopy, OfflineNews, Place, RowContent, Typed,
-    ViewAct, Viewer, told_size,
+    ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage, approval};
 use serde_json::json;
@@ -497,8 +497,8 @@ fn the_newest_part_of_a_long_chat_and_the_chats_i_used_last_are_kept() {
         running.wait(6);
     }
     let kept = &running.state().offline_content;
-    assert!(kept.bytes <= 32 * MIB, "{}", kept.bytes);
-    assert_eq!(kept.chats, 9);
+    assert!(kept.bytes <= 32_000_000, "{}", kept.bytes);
+    assert_eq!(kept.chats, 8);
     for file in files(&running) {
         assert!(fs::metadata(file).expect("檔案").len() <= 4 * MIB);
     }
@@ -507,7 +507,7 @@ fn the_newest_part_of_a_long_chat_and_the_chats_i_used_last_are_kept() {
     names.sort_unstable();
     assert_eq!(
         names,
-        (1..10)
+        (2..10)
             .map(|chat| format!("Chat t{chat}"))
             .collect::<Vec<_>>()
     );
@@ -543,13 +543,4 @@ fn no_more_than_two_hundred_chats_are_kept() {
     let names = running.chat_names();
     assert!(!names.contains(&"Chat t0") && !names.contains(&"Chat t1"));
     assert!(names.contains(&"Chat t2") && names.contains(&"Chat t201"));
-}
-
-#[test]
-fn the_space_used_is_short() {
-    let sizes = [1, 300 * 1024, MIB, 1_258_291, 32 * MIB];
-    assert_eq!(
-        sizes.map(told_size),
-        ["1 KB", "300 KB", "1 MB", "1.2 MB", "32 MB"]
-    );
 }

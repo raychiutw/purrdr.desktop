@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     AgentRun, BackgroundWork, Chat, ChatView, Desktop, OutputPage, OutputShown, OutputState, Page,
-    PageAct, Text, Token, ViewAct, Viewer, Work, WorkState, Workflow, WorkflowAgent,
+    PageAct, PhaseState, Text, Token, ViewAct, Viewer, Work, WorkState, Workflow, WorkflowAgent,
     WorkflowAgentState, WorkflowPage, WorkflowPhase, WorkflowShown,
 };
 
@@ -388,16 +388,21 @@ fn waits(text: Text, words: &Words, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn how_it_goes(page: &OutputPage, words: &Words, cx: &App) -> Option<AnyElement> {
-    let OutputShown::SoFar { lines, .. } = page.shown else {
-        return None;
-    };
-    let told = match (page.state, lines) {
+fn told_so_far(page: &OutputPage, lines: Option<u64>, words: &Words) -> String {
+    match (page.state, lines) {
         _ if page.is_behind => words.get(Text::OutputBehind).to_owned(),
         (OutputState::Running, Some(1)) => words.get(Text::OneLineSoFar).to_owned(),
         (OutputState::Running, Some(count)) => words.counted(Text::LinesSoFar, count),
         (OutputState::Running, None) => words.get(Text::RunningNow).to_owned(),
         _ => words.get(Text::OutputEnds).to_owned(),
+    }
+}
+
+fn how_it_goes(page: &OutputPage, words: &Words, cx: &App) -> Option<AnyElement> {
+    let told = match page.shown {
+        OutputShown::SoFar { lines, .. } => told_so_far(page, lines, words),
+        OutputShown::Read { .. } if page.is_behind => words.get(Text::OutputNotNewest).to_owned(),
+        _ => return None,
     };
     let is_running = page.state == OutputState::Running && !page.is_behind;
     let color = match is_running {
@@ -451,7 +456,9 @@ fn stage(
         1 => Some(words.get(Text::OneSubagent).to_owned()),
         count => Some(words.counted(Text::SubagentCount, count)),
     };
-    let state = words.get(stage_state(phase, is_running)).to_owned();
+    let state = words
+        .get(told_state(PhaseState::of(phase, is_running)))
+        .to_owned();
     let told = [agents, Some(state)].into_iter().flatten();
     let told = told.collect::<Vec<_>>().join(" · ");
     let title = format!("{}. {}", place + 1, phase.title);
@@ -483,18 +490,13 @@ fn stage(
         .into_any_element()
 }
 
-fn stage_state(phase: &WorkflowPhase, is_running: bool) -> Text {
-    let has = |state| phase.agents.iter().any(|agent| agent.state == state);
-    if has(WorkflowAgentState::Running) {
-        Text::RunningNow
-    } else if phase.agents.is_empty() && is_running {
-        Text::WorkWaits
-    } else if has(WorkflowAgentState::Failed) {
-        Text::WorkFailed
-    } else if has(WorkflowAgentState::Unrecognized) || phase.agents.is_empty() {
-        Text::WorkUnknown
-    } else {
-        Text::WorkCompleted
+fn told_state(state: PhaseState) -> Text {
+    match state {
+        PhaseState::Running => Text::RunningNow,
+        PhaseState::Waiting => Text::WorkWaits,
+        PhaseState::Failed => Text::WorkFailed,
+        PhaseState::Unknown => Text::WorkUnknown,
+        PhaseState::Completed => Text::WorkCompleted,
     }
 }
 

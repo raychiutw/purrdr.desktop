@@ -1106,3 +1106,100 @@ fn choices_that_failed_elsewhere_are_waited_for_in_another_worktree() {
     running.settle();
     assert!(form(&running).can_start());
 }
+
+fn cannot_read_models(running: &Running) -> bool {
+    let launch = form(running).launch.clone().expect("有選項");
+    matches!(launch.models, Setting::Unreadable { .. })
+}
+
+#[test]
+fn choices_that_could_not_be_read_are_read_again_in_a_while() {
+    for source in SOURCES {
+        let mut running = opening(source, NewItem::Bot);
+        name(&mut running, "Reviewer");
+        let refusal = json!({"type": "error", "code": "agent_source_unavailable"});
+        let host = running.computer.host.clone();
+        host.refuses_to(OPTIONS, Some(refusal));
+        let codex = form(&running).agents[1].kind.clone();
+        act(&mut running, NewItemAct::ChooseAgent(codex));
+        running.settle();
+        assert!(cannot_read_models(&running));
+        for _ in 0..2 {
+            let before = host.asked_to(OPTIONS).len();
+            running.wait(10);
+            running.settle();
+            assert_eq!(host.asked_to(OPTIONS).len(), before + 1);
+            assert!(cannot_read_models(&running));
+            assert!(form(&running).can_start());
+        }
+        host.refuses_to(OPTIONS, None);
+        running.wait(10);
+        running.settle();
+        assert!(!cannot_read_models(&running));
+        let before = host.asked_to(OPTIONS).len();
+        running.wait(30);
+        running.settle();
+        assert_eq!(host.asked_to(OPTIONS).len(), before);
+    }
+}
+
+#[test]
+fn models_that_were_missing_are_read_again_and_what_was_chosen_stays() {
+    for source in SOURCES {
+        let mut running = beside_herdr(source);
+        let host = running.computer.host.clone();
+        let mut choices = source_choices();
+        choices["models"] = serde_json::Value::Null;
+        host.offers_elsewhere(choices);
+        running.apply(Action::New(NewItem::Bot(id(source))));
+        name(&mut running, "Reviewer");
+        act(
+            &mut running,
+            NewItemAct::ChooseMode(Some(PermissionMode::AcceptEdits)),
+        );
+        let chosen = Some(PermissionMode::AcceptEdits);
+        assert!(cannot_read_models(&running));
+        host.holds(OPTIONS);
+        running.wait(10);
+        running.settle();
+        assert!(form(&running).can_start());
+        let refusal = json!({"type": "error", "code": "agent_source_unavailable"});
+        host.refuses_to(OPTIONS, Some(refusal));
+        host.answers_again(OPTIONS);
+        running.settle();
+        assert_eq!(modes(&running).1, chosen);
+        host.refuses_to(OPTIONS, None);
+        host.offers_elsewhere(source_choices());
+        running.wait(10);
+        running.settle();
+        assert!(!cannot_read_models(&running));
+        assert_eq!(modes(&running).1, chosen);
+    }
+}
+
+#[test]
+fn reading_again_does_not_undo_the_choice_of_a_mode() {
+    for source in SOURCES {
+        for (chosen, kept) in [
+            (None, None),
+            (Some(PermissionMode::Auto), Some(PermissionMode::Manual)),
+        ] {
+            let mut running = beside_herdr(source);
+            let host = running.computer.host.clone();
+            let mut choices = source_choices();
+            choices["models"] = serde_json::Value::Null;
+            host.offers_elsewhere(choices);
+            running.apply(Action::New(NewItem::Bot(id(source))));
+            name(&mut running, "Reviewer");
+            assert_eq!(modes(&running).1, Some(PermissionMode::Manual));
+            act(&mut running, NewItemAct::ChooseMode(chosen));
+            let mut choices = source_choices();
+            choices["models"][0]["unavailable_permission_modes"] = json!(["auto"]);
+            host.offers_elsewhere(choices);
+            running.wait(10);
+            running.settle();
+            assert!(!cannot_read_models(&running));
+            assert_eq!(modes(&running).1, kept);
+        }
+    }
+}

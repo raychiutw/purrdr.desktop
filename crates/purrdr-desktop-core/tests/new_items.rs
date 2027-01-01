@@ -1,6 +1,6 @@
 mod support;
 
-use purrdr_desktop_core::{Action, Content, NewItem, NewItems, NothingNew};
+use purrdr_desktop_core::{Action, Barrier, Content, NewItem, NewItems, NothingNew};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeOtherChat, FakeSource, FakeTool, Herdr};
 use support::Running;
 use support::creating::{SOURCES, Source, beside_herdr, form, id, is_filling, with};
@@ -208,4 +208,33 @@ fn a_new_chat_opens_on_the_host_it_was_offered_for() {
     running.apply(Action::NewOn(offered));
     assert_eq!(form(&running).item, NewItem::InProject(id(source)));
     assert_eq!(form(&running).host_name(), "Office PC");
+}
+
+#[test]
+fn only_a_herdr_that_is_not_there_makes_way_for_another_tool() {
+    for source in SOURCES {
+        for (herdr, state, expected) in [
+            (Herdr::NotRunning, "not_running", Barrier::Herdr),
+            (Herdr::NotInstalled, "not_installed", Barrier::NoTool),
+        ] {
+            let computer = Computer::new();
+            let upkeep = computer.host.upkeep();
+            upkeep.tells_what_can_be_created();
+            let other = FakeTool::new(source.0, source.1);
+            let other = other.state(match expected {
+                Barrier::NoTool => "not_installed",
+                _ => "not_paired",
+            });
+            let tools = [FakeTool::HERDR.state(state), other];
+            upkeep.has_tools(tools.map(|tool| tool.creates(&[])));
+            computer.host.herdr(herdr);
+            let mut running = Running::with_the_host_of(computer);
+            running.finish_retries();
+            running.apply(Action::NewChat);
+            let Content::NewChat(new) = running.state().content() else {
+                panic!("新增聊天");
+            };
+            assert_eq!(new.barrier, Some(expected));
+        }
+    }
 }

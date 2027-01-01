@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::spinner::Spinner;
@@ -8,13 +9,14 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, Entity, FontWeight, HighlightStyle, Hsla, Pixels, Role, SharedString, div,
+    AnyElement, App, Div, Entity, FontWeight, HighlightStyle, Hsla, Pixels, Role, SharedString,
+    combine_highlights, div,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
-    ConversationSearch, FindingProgress, HitPlace, Language, RowId, Text, Token, ViewAct, Viewer,
-    matches_in,
+    ConversationSearch, FindingProgress, HitPlace, RowId, Text, Token, ViewAct, Viewer, matches_in,
+    told_date,
 };
 
 use crate::controls::{ButtonLook as _, capsule, round_button};
@@ -123,7 +125,10 @@ fn how_far(
     if finding.text().is_empty() {
         return None;
     }
-    let day = finding.reached().map(|at| told_day(at, words.0));
+    let day = finding.reached().map(|at| {
+        let date = |at: Timestamp| at.to_zoned_datetime(TimeZone::system()).date();
+        told_date(date(at), date(Timestamp::now()), words.0)
+    });
     let (known, unknown, next, act) = match finding.progress() {
         FindingProgress::Finished => return None,
         FindingProgress::Looking if is_connected => (
@@ -179,14 +184,6 @@ fn how_far(
             )
         });
     Some(line.into_any_element())
-}
-
-fn told_day(at: Timestamp, language: Language) -> String {
-    let at = at.to_zoned_datetime(TimeZone::system());
-    match language {
-        Language::English => at.strftime("%b %-d").to_string(),
-        Language::TraditionalChinese => format!("{}月{}日", at.month(), at.day()),
-    }
 }
 
 pub fn nothing_found(finding: &ConversationSearch, words: &Words, cx: &App) -> Option<AnyElement> {
@@ -283,5 +280,21 @@ impl HitMark {
             ..HighlightStyle::default()
         };
         (self.range.clone(), style)
+    }
+}
+
+pub fn marked(
+    text: SelectableText,
+    colors: Vec<(Range<usize>, HighlightStyle)>,
+    marks: &[HitMark],
+    is_mine: bool,
+    cx: &App,
+) -> SelectableText {
+    let current = marks.iter().find(|mark| mark.is_current);
+    let marks = marks.iter().map(|mark| mark.style(is_mine, cx));
+    let text = text.highlights(combine_highlights(colors, marks));
+    match current {
+        Some(current) => text.reveal_range(current.range.clone()),
+        None => text,
     }
 }

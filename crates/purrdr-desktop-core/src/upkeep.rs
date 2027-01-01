@@ -129,6 +129,10 @@ impl<T> Reading<T> {
         self.is_due = true;
     }
 
+    pub(crate) fn ask_unless_under_way(&mut self) {
+        self.is_due |= !self.is_under_way;
+    }
+
     pub fn is_settled(&self) -> bool {
         !self.is_due && !self.is_under_way
     }
@@ -372,7 +376,7 @@ impl Upkeep {
 
     pub fn read_again(&mut self, host: &HostId) {
         if let Some(kept) = self.kept.get_mut(host) {
-            kept.upkeep.ask();
+            kept.upkeep.ask_unless_under_way();
         }
     }
 
@@ -632,5 +636,14 @@ impl HostUpkeep {
         self.tools.ask();
         self.agents.now.ask();
         self.devices.now.ask();
+    }
+
+    fn ask_unless_under_way(&mut self) {
+        self.service.status.ask_unless_under_way();
+        self.herdr.now.ask_unless_under_way();
+        self.herdr.update.ask_unless_under_way();
+        self.tools.ask_unless_under_way();
+        self.agents.now.ask_unless_under_way();
+        self.devices.now.ask_unless_under_way();
     }
 }

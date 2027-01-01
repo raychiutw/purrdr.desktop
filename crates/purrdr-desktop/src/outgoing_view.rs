@@ -227,7 +227,7 @@ fn one(
 }
 
 fn framed(bubble: AnyElement, status: OutgoingStatus, cx: &App) -> AnyElement {
-    let frame = div().min_w_0().max_w_full();
+    let frame = div().min_w_0().max_w(layout::SAID_WIDTH);
     match status {
         OutgoingStatus::Queued => frame
             .rounded(layout::BUBBLE_RADIUS)
@@ -243,7 +243,7 @@ fn framed(bubble: AnyElement, status: OutgoingStatus, cx: &App) -> AnyElement {
             .border_color(cx.theme().danger)
             .child(bubble)
             .into_any_element(),
-        _ => bubble,
+        _ => frame.child(bubble).into_any_element(),
     }
 }
 
