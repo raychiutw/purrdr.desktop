@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, ChangeKind, ChangesTrouble, Diff, DiffRow, LineCount, LineKind, OpenDiff, PanelSection,

@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, ChatAbilities, NotificationKind, RequestAct, RowContent, Typed, Verdict, ViewAct,

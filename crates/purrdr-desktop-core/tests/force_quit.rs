@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, Blocked, ForceQuit, NotForced, StopTold, Stopping, Viewer, WindowEnd,

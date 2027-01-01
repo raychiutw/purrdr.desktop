@@ -5,7 +5,7 @@ use purrdr_desktop_core::{
 use purrdr_desktop_testing::Computer;
 use support::Running;
 
-mod support;
+use crate::support;
 
 const SIZE: TerminalSize = TerminalSize {
     columns: 80,

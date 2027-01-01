@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, ChatContext, ChatPlan, ChatUsage, NoUsage, OldUsage, UsageAgent, UsageLevel, ViewAct,

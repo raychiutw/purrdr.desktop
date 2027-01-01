@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, NewChatAct, PermissionMode, ViewAct, Viewer};
 use purrdr_desktop_testing::{FakeChat, claude_offers};

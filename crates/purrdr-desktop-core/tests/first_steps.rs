@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, FirstStep, HostId, HostStatus, StartHere, ToolStanding, Typed};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeOtherChat, FakeSource, FakeTool, Herdr};

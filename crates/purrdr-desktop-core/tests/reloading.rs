@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, Host, HostStatus, HostTrouble, Reloading, RowContent, Typed, ViewAct, Viewer,

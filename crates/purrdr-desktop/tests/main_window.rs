@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::OwnedMenuItem;
 use gpui_kit::TestAppContext;

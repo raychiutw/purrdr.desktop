@@ -5,7 +5,7 @@ use purrdr_desktop_core::{
 use support::Running;
 use support::files::{LEDGER, there};
 
-mod support;
+use crate::support;
 
 fn choose(running: &mut Running, choice: SameName, for_the_rest: bool) {
     running.on_files(FilesAct::AnswerSameName {

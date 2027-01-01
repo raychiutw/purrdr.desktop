@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, Columns, Content, PANEL_WIDTHS, PanelPlace, PanelSection, ViewAct, Viewer,

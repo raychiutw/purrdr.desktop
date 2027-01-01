@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{
     Action, Barrier, Content, FolderAct, FolderName, FolderPicker, FolderTrouble, LaunchChoices,

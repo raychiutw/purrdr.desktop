@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::{Modifiers, MouseButton, Role, TestAppContext, point, px};
 use purrdr_desktop::System;

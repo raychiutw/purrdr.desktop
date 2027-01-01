@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use std::slice::from_ref;
 use std::time::Duration;

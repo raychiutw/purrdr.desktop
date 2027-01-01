@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, AddingHost, HostStatus, LinkNotice, SettingsPage, Typed};
 use purrdr_desktop_testing::{Certificate, Computer, FailureReason, FakeChat, Reply};

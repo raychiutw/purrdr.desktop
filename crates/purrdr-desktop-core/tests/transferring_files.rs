@@ -5,7 +5,7 @@ use purrdr_desktop_testing::Computer;
 use support::Running;
 use support::files::{LEDGER, there};
 
-mod support;
+use crate::support;
 
 const MIB: u64 = 1 << 20;
 

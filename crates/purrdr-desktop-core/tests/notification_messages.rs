@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, Language, LanguageChoice, NotificationKind};
 use purrdr_desktop_testing::{FakeChat, approval};

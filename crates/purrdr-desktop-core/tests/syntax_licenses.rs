@@ -38,6 +38,6 @@ fn the_licenses_page_names_every_syntax_definition() {
     let written = written.replace("\r\n", "\n");
     assert!(
         written == page(),
-        "執行 UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test syntax_licenses"
+        "執行 UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test main syntax_licenses"
     );
 }

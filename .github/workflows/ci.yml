@@ -5,6 +5,14 @@ on:
     paths-ignore:
       - "**/*.md"
   workflow_dispatch:
+    inputs:
+      intel_tests:
+        description: Intel Mac 也跑完整測試(發版前跑一次)
+        type: boolean
+        default: false
+      commit:
+        description: 改測這個 commit(由 retarget.yml 填 PR 合併後的結果)
+        type: string
 
 permissions:
   contents: read
@@ -21,6 +29,9 @@ env:
     libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libvulkan1 libegl1
     desktop-file-utils
 
+# 一次只占一台 runner:先 check，平台再照順序一個接一個(max-parallel: 1)，前一個失敗就不跑後面的。
+# 快取只讀，由 warm-cache.yml 在 master 存。映像內建的 Rust 也算進快取的鍵，不移除的話映像一升版就全部讀不到。
+# 往整合分支的 PR 只跑 Linux，其他一律跑全平台。結構由 scripts/tests/ci-workflow-test.sh 檢查。
 jobs:
   check:
     name: 格式、lint 與第三方授權
@@ -28,13 +39,22 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit }}
       - name: 色票與 App 一致
         run: scripts/palette.sh check
+      - name: CI 的結構
+        run: scripts/tests/ci-workflow-test.sh
       - name: 安裝系統相依套件
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - name: 移除映像內建的 Rust
+        run: rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: linux-x64-v1
+          save-if: false
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: 安裝 cargo-about
@@ -57,32 +77,32 @@ jobs:
     name: ${{ matrix.name }}
     needs: check
     strategy:
-      fail-fast: false
+      max-parallel: 1
+      fail-fast: true
       matrix:
-        include:
-          - name: linux-x64
-            runner: ubuntu-22.04
-          - name: windows-x64
-            runner: windows-2025
-          - name: macos-arm64
-            runner: macos-15
-            processor: arm64
-          - name: macos-x64
-            runner: macos-15-intel
-            processor: x86_64
-    runs-on: ${{ matrix.runner }}
+        name: ${{ fromJSON(startsWith(github.base_ref, 'integration/') && '["linux-x64"]' || '["linux-x64","windows-x64","macos-arm64","macos-x64"]') }}
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-22.04","windows-x64":"windows-2025","macos-arm64":"macos-15","macos-x64":"macos-15-intel"}')[matrix.name] }}
     timeout-minutes: 90
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit }}
       - name: 安裝系統相依套件
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - name: 移除映像內建的 Rust
+        run: rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
-      - run: cargo test --workspace --locked --no-fail-fast
+        with:
+          shared-key: ${{ matrix.name }}-v1
+          save-if: false
+      # Intel Mac 測的和 macos-arm64 相同，只編譯、打包與試裝。
+      - if: matrix.name != 'macos-x64' || inputs.intel_tests
+        run: cargo test --workspace --locked --no-fail-fast
       - run: cargo build --release --locked -p purrdr-desktop
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -118,7 +138,7 @@ jobs:
             scripts/check-installer-linux.sh dist/*.deb
       - name: 安裝、開啟、移除(macOS)
         if: runner.os == 'macOS'
-        run: scripts/check-installer-macos.sh dist/*.dmg ${{ matrix.processor }}
+        run: scripts/check-installer-macos.sh dist/*.dmg ${{ matrix.name == 'macos-x64' && 'x86_64' || 'arm64' }}
       - name: 安裝、開啟、移除(Windows)
         if: runner.os == 'Windows'
         shell: pwsh

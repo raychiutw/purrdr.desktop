@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, Barrier, Blocked, ConversationPhase, HostStatus};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, REQUEST_FEATURES, approval};

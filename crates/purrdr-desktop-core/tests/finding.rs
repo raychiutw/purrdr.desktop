@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use jiff::{SignedDuration, Timestamp};
 use purrdr_desktop_core::{

@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use purrdr_desktop_core::{Action, Columns, HostStatus, Step};
 use purrdr_desktop_testing::{FakeChat, FakeMessage};

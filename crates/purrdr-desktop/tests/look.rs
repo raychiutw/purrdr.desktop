@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext, px};
 use purrdr_desktop::{DisplayNeeds, System};

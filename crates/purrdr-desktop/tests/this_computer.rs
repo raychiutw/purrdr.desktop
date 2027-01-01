@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use gpui_kit::{TestAppContext, VisualTestContext};
 use purrdr_desktop_testing::{Computer, Error, ThisComputer};

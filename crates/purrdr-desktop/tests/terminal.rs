@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 #[cfg(target_os = "macos")]
 use gpui_kit::OwnedMenuItem;

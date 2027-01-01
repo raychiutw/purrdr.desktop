@@ -19,5 +19,10 @@ purrdr-relay-wire = { git = "https://github.com/raychiutw/purrdr.host", rev = "e
 [profile.dev]
 debug = 0
 
+# 測試用的假主機會真的加密整個檔案，相依套件不開最佳化會慢幾十倍。
+# 改這裡時，要把 ci.yml 與 warm-cache.yml 的 shared-key 一起換新:快取的鍵不含這個檔案。
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 strip = "symbols"

@@ -1,4 +1,4 @@
-mod support;
+use crate::support;
 
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;

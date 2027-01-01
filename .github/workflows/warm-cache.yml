@@ -1,0 +1,66 @@
+name: 暖快取
+
+# PR 存的快取只有它自己讀得到，所以相依套件的快取由 master 存，所有 PR 只讀。
+# 只在會改變相依套件的檔案合併後才跑;鍵已經有快取時，幾秒就結束。
+# 整合分支改了相依套件時，在那條分支手動執行一次，往它的 PR 才讀得到。
+# 7 天沒有 PR 讀取，GitHub 會清掉快取;這時手動執行一次，否則下一個 PR 只是慢，不會錯。
+on:
+  push:
+    branches: [master]
+    paths:
+      - Cargo.lock
+      - crates/*/Cargo.toml
+      - rust-toolchain.toml
+      - .cargo/config.toml
+      - .github/workflows/warm-cache.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-cache-${{ github.ref }}
+  cancel-in-progress: false
+
+# env、job 的 env 與建置指令要和 ci.yml 相同，快取才用得到(scripts/tests/ci-workflow-test.sh 會檢查)。
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_STRIP: symbols
+  LINUX_PACKAGES: >-
+    build-essential pkg-config libfontconfig-dev libwayland-dev
+    libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libvulkan1 libegl1
+    desktop-file-utils
+
+jobs:
+  warm:
+    name: ${{ matrix.name }}
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        name: [linux-x64, windows-x64, macos-arm64, macos-x64]
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-22.04","windows-x64":"windows-2025","macos-arm64":"macos-15","macos-x64":"macos-15-intel"}')[matrix.name] }}
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: 移除映像內建的 Rust
+        run: rustup toolchain uninstall stable
+      # lookup-only:只查有沒有，不下載舊的來當底，免得快取越疊越大。
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        id: cache
+        with:
+          shared-key: ${{ matrix.name }}-v1
+          lookup-only: true
+      - name: 安裝系統相依套件
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: cargo clippy --workspace --all-targets --locked
+      - if: steps.cache.outputs.cache-hit != 'true' && matrix.name != 'macos-x64'
+        run: cargo test --workspace --locked --no-run
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo build --release --locked -p purrdr-desktop
