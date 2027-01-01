@@ -746,7 +746,7 @@ fn a_host_without_any_tool_says_so_instead_of_blaming_herdr(cx: &mut TestAppCont
     let mut screen = on(computer, System::Mac, cx);
     screen.press("cmd-n");
     let main = screen.main;
-    assert!(says(&mut screen, "No working tool on Host"));
+    assert!(says(&mut screen, "No working tool on Studio Mac"));
     assert!(!says(&mut screen, "herdr Isn’t Responding"));
     screen.click(main, "choose-a-tool");
     assert!(screen.other_window().is_some());
