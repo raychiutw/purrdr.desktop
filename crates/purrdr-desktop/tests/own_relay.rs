@@ -7,6 +7,7 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, ClipboardItem, TestAppContext};
 use jiff::{ToSpan, ZonedDateTime};
 use purrdr_desktop::System;
+use purrdr_desktop_core::relay_service_version;
 use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Certificate, Computer, FakeHost, PERSONAL};
 use support::{
     Screen, add_host, in_chinese, mentions, misses, names_host, open_tall_hosts, says, tab_until,
@@ -235,7 +236,11 @@ fn waiting_for_the_host_tells_how_it_goes(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn updating_asks_with_the_hosts_it_interrupts_and_tells_every_outcome(cx: &mut TestAppContext) {
     let (mut screen, settings) = with_a_token_for("1.4.0", cx);
-    says(&mut screen, settings, &["1.4.0", "2.0.0", "更新中繼"]);
+    says(
+        &mut screen,
+        settings,
+        &["1.4.0", relay_service_version(), "更新中繼"],
+    );
     screen.click(settings, "update-relay");
     let question = screen.panels.question().expect("先問");
     assert!(
@@ -269,14 +274,15 @@ fn updating_asks_with_the_hosts_it_interrupts_and_tells_every_outcome(cx: &mut T
     missing.extend(misses(&mut screen, settings, &unsure));
     screen.computer.cloudflare.is_offline(false);
     screen.click(settings, "look-at-relay-again");
-    missing.extend(misses(&mut screen, settings, &["中繼已更新到 2.0.0。"]));
+    let updated = format!("中繼已更新到 {}。", relay_service_version());
+    missing.extend(misses(&mut screen, settings, &[&updated]));
     assert_eq!(missing, Vec::<String>::new());
     assert!(!screen.has(settings, "update-relay"));
 }
 
 #[gpui_kit::test]
 fn removing_and_deleting_the_token_ask_with_their_own_words(cx: &mut TestAppContext) {
-    let (mut screen, settings) = with_a_token_for("2.0.0", cx);
+    let (mut screen, settings) = with_a_token_for(relay_service_version(), cx);
     screen.click(settings, "delete-token");
     let question = screen.panels.question().expect("先問");
     assert_eq!(question.title, "要刪除 Cloudflare 權杖嗎？");
@@ -306,7 +312,7 @@ fn removing_and_deleting_the_token_ask_with_their_own_words(cx: &mut TestAppCont
 
 #[gpui_kit::test]
 fn deleting_from_cloudflare_lists_every_host_and_tells_who_is_left(cx: &mut TestAppContext) {
-    let (mut screen, settings) = with_a_token_for("2.0.0", cx);
+    let (mut screen, settings) = with_a_token_for(relay_service_version(), cx);
     screen.click(settings, "delete-relay");
     let question = format!("{:?}", screen.panels.question().expect("先問"));
     for part in ["Studio Mac", "手機", "復原"] {
