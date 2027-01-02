@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use purrdr_desktop_core::{ChatKey, Color};
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{Options, Tree};
+use resvg::usvg::{Options, Resolvers, Tree};
 use tray_icon::Icon;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 
@@ -43,7 +43,7 @@ pub fn icon(needs_you: bool, colors: &Colors, size: u32, scale: f64) -> Result<I
     let ratio = size as f32 / SIDE;
     let mut paw = Pixmap::new(size, size).ok_or("圖示大小要大於 0")?;
     let place = Transform::from_translate(-LEFT, -TOP).post_scale(ratio, ratio);
-    let tree = Tree::from_str(PAW, &Options::default())?;
+    let tree = Tree::from_str(PAW, &Options::default(), &Resolvers::default())?;
     resvg::render(&tree, place, &mut paw.as_mut());
     let (dot_x, dot_y) = ((DOT.0 - LEFT) * ratio, (DOT.1 - TOP) * ratio);
     let mut pixels = Vec::with_capacity(paw.data().len());
