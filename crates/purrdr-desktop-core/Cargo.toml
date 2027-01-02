@@ -63,6 +63,8 @@ zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] 
 
 [dev-dependencies]
 purrdr-desktop-testing = { path = "../purrdr-desktop-testing" }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde_json = "1"
 tempfile = "3"
 tokio = { version = "1", features = ["rt"] }

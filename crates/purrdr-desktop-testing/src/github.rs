@@ -57,7 +57,8 @@ impl FakeRelease {
         }
     }
 
-    fn told(&self) -> Value {
+    /// GitHub 回答的樣子。
+    pub fn told(&self) -> Value {
         let assets = self.installers.iter();
         let assets: Vec<_> = assets
             .map(|name| {
