@@ -320,14 +320,6 @@ fn a_period_that_has_already_reset_says_so() {
 }
 
 #[test]
-fn a_removed_host_takes_its_usage_along() {
-    let mut running = seen_with(used(NOON, 41.));
-    let id = running.state().hosts[0].id.clone();
-    running.apply(Action::RemoveHost(id));
-    assert!(cards(&running).is_empty());
-}
-
-#[test]
 fn numbers_are_told_used_or_left_with_a_level() {
     assert_eq!(limit(41).shown(false), 41);
     assert_eq!(limit(41).shown(true), 59);

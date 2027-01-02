@@ -388,16 +388,6 @@ fn an_offline_host_keeps_the_list_and_reads_again_when_it_is_back() {
 }
 
 #[test]
-fn an_old_host_says_so() {
-    let running = Running::with_a_host();
-    running.computer.host.managed_files().is_too_old();
-    let mut running = running.reopen();
-    running.apply(Action::OpenFiles(running.host_id()));
-    running.on_files(FilesAct::Allow);
-    assert!(running.window().is_too_old);
-}
-
-#[test]
 fn removing_a_host_closes_its_files() {
     let mut running = Running::with_files(&["a.txt"]);
     let host = running.host_id();

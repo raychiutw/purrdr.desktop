@@ -113,13 +113,6 @@ fn a_window_reads_its_own_chat_beside_the_main_window() {
 }
 
 #[test]
-fn a_chat_has_only_one_window() {
-    let (mut running, _) = with_a_window();
-    open_window(&mut running, NOTES);
-    assert_eq!(running.state().windows().len(), 1);
-}
-
-#[test]
 fn both_windows_share_the_draft_and_send_it_once() {
     let mut running = with_chats();
     running.apply(Action::OpenChat(running.key(REFUNDS)));

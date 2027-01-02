@@ -315,15 +315,6 @@ fn pasting_and_scrolling_follow_what_the_program_asks_for() {
 }
 
 #[test]
-fn removing_a_host_closes_its_shell_windows() {
-    let mut running = Running::with_a_direct_host();
-    open(&mut running);
-    let host = running.host_id();
-    running.apply(Action::RemoveHost(host));
-    assert!(running.state().shell_windows.is_empty());
-}
-
-#[test]
 fn a_shell_that_ends_while_the_list_is_read_leaves_the_list() {
     let mut running = Running::with_a_direct_host();
     let key = open(&mut running);

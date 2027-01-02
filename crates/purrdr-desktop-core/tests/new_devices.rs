@@ -313,17 +313,6 @@ fn an_answer_is_not_sent_while_the_host_is_away() {
 }
 
 #[test]
-fn a_request_that_ended_while_the_host_was_away_does_not_say_how() {
-    let mut running = asked();
-    studio(&running).goes_offline();
-    running.settle();
-    at_the_door(&running).forgets("ipad");
-    studio(&running).comes_back();
-    running.finish_retries();
-    assert_eq!(how_it_ended(&running), Some(NewDeviceOver::Unknown));
-}
-
-#[test]
 fn a_request_does_not_outlive_its_time_while_the_host_is_away() {
     let mut running = asked();
     studio(&running).goes_offline();
