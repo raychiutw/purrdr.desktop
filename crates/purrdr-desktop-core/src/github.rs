@@ -1,7 +1,8 @@
 use std::pin::Pin;
 
 use reqwest::header::{ACCEPT, HeaderMap, HeaderValue};
-use reqwest::{Client, redirect};
+
+use crate::website;
 
 const API: &str = "https://api.github.com";
 const ACCEPTED: HeaderValue = HeaderValue::from_static("application/vnd.github+json");
@@ -19,6 +20,12 @@ pub struct GitHubUnreachable;
 
 impl From<reqwest::Error> for GitHubUnreachable {
     fn from(_: reqwest::Error) -> Self {
+        Self
+    }
+}
+
+impl From<rustls::Error> for GitHubUnreachable {
+    fn from(_: rustls::Error) -> Self {
         Self
     }
 }
@@ -47,10 +54,7 @@ async fn ask(path: String) -> Result<GitHubAnswer, GitHubUnreachable> {
             API_VERSION,
         ),
     ]);
-    let client = Client::builder()
-        .https_only(true)
-        .redirect(redirect::Policy::none())
-        .user_agent("Purrdr")
+    let client = website::client_builder()?
         .default_headers(headers)
         .build()?;
     let mut answer = client.get(format!("{API}{path}")).send().await?;
