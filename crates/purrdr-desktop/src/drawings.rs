@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use gpui_kit::{App, Context, Pixels, RenderImage, Rgba, Size, Task, px, size};
 use image::{Frame, ImageFormat, RgbImage, RgbaImage};
 use purrdr_desktop_core::{DrawOrder, DrawTrouble, Drawable, Drawing, Palette, RowId, TextSize};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::fontdb::Database;
-use resvg::usvg::{ImageHrefResolver, Options, Tree};
+use resvg::usvg::{FontdbResolver, Options, Resolvers, Tree};
 
 use crate::{layout, theme};
 
@@ -121,7 +121,8 @@ impl Drawings {
         let ordered = order.clone();
         let drawn = cx.background_executor().spawn(async move {
             if matches!(what, Drawable::Diagram(_)) {
-                fonts();
+                // 讀字型很慢，先讀好才不會算進畫圖的時限。
+                LazyLock::force(&SYSTEM_FONTS);
             }
             what.draw(palette, letters, &ordered, move |drawing| {
                 painted(&drawing, sharpness)
@@ -201,42 +202,39 @@ impl Drawings {
     }
 }
 
-fn fonts() -> Arc<Database> {
-    static FOUND: OnceLock<Arc<Database>> = OnceLock::new();
-    let found = FOUND.get_or_init(|| {
-        let mut fonts = Database::new();
-        fonts.load_system_fonts();
-        let has = |name: &&str| {
-            let mut families = fonts.faces().flat_map(|face| &face.families);
-            families.any(|(family, _)| family == name)
-        };
-        let family = FONTS
-            .iter()
-            .find(|name| has(name))
-            .map(|name| (*name).to_owned());
-        let any = || Some(fonts.faces().next()?.families.first()?.0.clone());
-        if let Some(family) = family.or_else(any) {
-            fonts.set_sans_serif_family(family);
-        }
-        Arc::new(fonts)
-    });
-    found.clone()
+static SYSTEM_FONTS: LazyLock<Arc<Database>> = LazyLock::new(|| Arc::new(system_fonts()));
+static FONTS_TO_DRAW_WITH: LazyLock<FontdbResolver> =
+    LazyLock::new(|| FontdbResolver::new(|| SYSTEM_FONTS.clone()));
+
+fn system_fonts() -> Database {
+    let mut fonts = Database::new();
+    fonts.load_system_fonts();
+    let has = |name: &&str| {
+        let mut families = fonts.faces().flat_map(|face| &face.families);
+        families.any(|(family, _)| family == name)
+    };
+    let family = FONTS
+        .iter()
+        .find(|name| has(name))
+        .map(|name| (*name).to_owned());
+    let any = || Some(fonts.faces().next()?.families.first()?.0.clone());
+    if let Some(family) = family.or_else(any) {
+        fonts.set_sans_serif_family(family);
+    }
+    fonts
 }
 
 fn painted(drawing: &Drawing, sharpness: Sharpness) -> Option<Drawn> {
     let options = Options {
         font_family: "sans-serif".to_owned(),
-        fontdb: match drawing.size {
-            Some(_) => Arc::default(),
-            None => fonts(),
-        },
-        image_href_resolver: ImageHrefResolver {
-            resolve_string: Box::new(|_, _| None),
-            ..ImageHrefResolver::default()
-        },
         ..Options::default()
     };
-    let tree = Tree::from_str(&drawing.svg, &options).ok()?;
+    let mut resolvers = Resolvers::default();
+    resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
+    if drawing.size.is_none() {
+        resolvers.font = &*FONTS_TO_DRAW_WITH;
+    }
+    let tree = Tree::from_str(&drawing.svg, &options, &resolvers).ok()?;
     let real = tree.size();
     let (width, height) = drawing.size.unwrap_or((real.width(), real.height()));
     let scale = sharpness.scale.min(sharpness.largest / width.max(height));
@@ -256,4 +254,49 @@ fn painted(drawing: &Drawing, sharpness: Sharpness) -> Option<Drawn> {
         size: size(px(width), px(height)),
         baseline: px(drawing.baseline),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    const RED_DOT: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+
+    fn middle_of(picture: &str) -> [u8; 4] {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="9" height="9">{picture}</svg>"#
+        );
+        let drawing = Drawing {
+            svg,
+            size: None,
+            baseline: 0.,
+        };
+        let sharpness = Sharpness {
+            scale: 1.,
+            largest: 9.,
+        };
+        let drawn = painted(&drawing, sharpness).expect("畫得出來");
+        let colors = drawn.picture.as_bytes(0).expect("畫面");
+        colors[4 * (4 * 9 + 4)..][..4].try_into().expect("中間的點")
+    }
+
+    #[test]
+    fn a_picture_inside_a_diagram_is_drawn() {
+        let href = format!("data:image/png;base64,{RED_DOT}");
+        let picture = format!(r#"<image width="9" height="9" xlink:href="{href}"/>"#);
+        assert_eq!(middle_of(&picture), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn a_file_named_by_a_diagram_is_not_read() {
+        let folder = tempfile::TempDir::new().expect("暫存資料夾");
+        let file = folder.path().join("red.svg");
+        let red = r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9" fill="red"/></svg>"#;
+        fs::write(&file, red).expect("圖片");
+        let file = file.display();
+        let picture = format!(r#"<image width="9" height="9" xlink:href="{file}"/>"#);
+        assert_eq!(middle_of(&picture), [0, 0, 0, 0]);
+    }
 }

@@ -2,8 +2,9 @@ use std::pin::Pin;
 use std::time::Duration;
 
 use purrdr_relay_client::{Cloudflare, CloudflareError};
-use reqwest::{Client, redirect};
 use serde::Deserialize;
+
+use crate::website;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const LONGEST_VERSION: usize = 64;
@@ -34,11 +35,9 @@ struct Running {
 }
 
 async fn ask(page: String) -> Option<String> {
-    let client = Client::builder()
-        .https_only(true)
-        .redirect(redirect::Policy::none())
+    let client = website::client_builder()
+        .ok()?
         .timeout(LONGEST_WAIT)
-        .user_agent("Purrdr")
         .build()
         .ok()?;
     let answer = client.get(page).send().await.ok()?;

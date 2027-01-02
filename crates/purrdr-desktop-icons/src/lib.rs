@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg::{Options, Tree};
+use resvg::usvg::{Options, Resolvers, Tree};
 
 const PAW: &str = include_str!("../../purrdr-desktop/assets/paw.svg");
 const PLATE_TOP: &str = "#FFFFFF";
@@ -70,7 +70,8 @@ fn plate(side: u32, corner: u32) -> String {
 }
 
 fn draw(svg: &str, size: u32) -> Pixmap {
-    let tree = Tree::from_str(svg, &Options::default()).expect("圖示的 SVG 讀不懂");
+    let tree = Tree::from_str(svg, &Options::default(), &Resolvers::default());
+    let tree = tree.expect("圖示的 SVG 讀不懂");
     let mut image = Pixmap::new(size, size).expect("圖示大小要大於 0");
     let scale = size as f32 / CANVAS as f32;
     resvg::render(
